@@ -78,15 +78,45 @@ when FUNCTION rewrote anything."
      ("\\(?:^\\|[\n \t]\\)\\(_\\([^\n_]+\\)_\\)\\(?:\\s.\\|\\s-\\|$\\)"
       . md-render-italic))
     (bold
-     ("\\(?:^\\|\\s-\\)\\(\\*\\*\\([^\n*]+\\)\\*\\*\\)\\(?:\\s.\\|\\s-\\|$\\)"
+     ("\\(?:^\\|\\s-\\)\\(\\*\\*\\([^\n*]+\\(?:\n[^\n*]+\\)*\\)\\*\\*\\)\\(?:\\s.\\|\\s-\\|$\\)"
       . md-render-bold)
-     ("\\(?:^\\|\\s-\\)\\(__\\([^\n_]+\\)__\\)\\(?:\\s.\\|\\s-\\|$\\)"
+     ("\\(?:^\\|\\s-\\)\\(__\\([^\n_]+\\(?:\n[^\n_]+\\)*\\)__\\)\\(?:\\s.\\|\\s-\\|$\\)"
       . md-render-bold))
     (strike
      ("\\(~~\\([^\n~]+\\)~~\\)" . md-render-strikethrough)))
   "Emphasis passes in the order one round runs them.
 Each pass lists (REGEXP . FACE) rules.  Group 1 spans the markup and
 group 2 the emphasized text.")
+
+(defconst md-render--bold-block-start-regexp
+  (rx line-start (* blank)
+      (or line-end
+          (seq (or (repeat 1 6 "#") (any "-+*") (seq (+ digit) (any ".)")))
+               (or blank line-end))
+          (any ">|<")
+          (>= 3 "`")
+          (>= 3 "~")
+          (seq (or (+ "=") (+ "-") (>= 3 "*") (>= 3 "_"))
+               (* blank) line-end)))
+  "Match lines that can start a new block inside a wrapped bold span.")
+
+(defun md-render--wrapped-bold-p (start end avoid-ranges)
+  "Return whether START to END stays inside one unprotected prose block.
+AVOID-RANGES contains spans handled separately, such as inline code."
+  ;; shortcut: quotes and protected spans need parsed block boundaries before
+  ;; allowing an inline rewrite across their source ranges.
+  (save-match-data
+    (save-excursion
+      (goto-char start)
+      (and (not (memq (char-after (+ start 2)) '(?\s ?\t ?\n)))
+           (not (memq (char-before (- end 2)) '(?\s ?\t ?\n)))
+           (progn (beginning-of-line)
+                  (not (looking-at-p "[ \t]*\\(?:#+[ \t]\\|[>|<]\\)")))
+           (progn (forward-line 1)
+                  (not (re-search-forward md-render--bold-block-start-regexp end t)))
+           (not (cl-some (lambda (range)
+                           (and (< (car range) end) (< start (cdr range))))
+                         avoid-ranges))))))
 
 (defun md-render--emphasize (regexp face avoid-ranges)
   "Replace each REGEXP match with its inner text in FACE.
@@ -95,10 +125,13 @@ Matches inside AVOID-RANGES are skipped.  Return non-nil on change."
    regexp 1 avoid-ranges
    (lambda ()
      (let* ((start (match-beginning 1))
-            (inner (match-string 2))
-            (end (md-render--replace-markup start (match-end 1) inner)))
-       (add-face-text-property start end face)
-       end))))
+            (end (match-end 1))
+            (inner (match-string 2)))
+       (when (or (not (string-search "\n" inner))
+                 (md-render--wrapped-bold-p start end avoid-ranges))
+         (setq end (md-render--replace-markup start end inner))
+         (add-face-text-property start end face)
+         end)))))
 
 (defun md-render--style-emphasis (avoid-ranges)
   "Render emphasis until a full round changes nothing.
