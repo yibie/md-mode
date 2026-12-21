@@ -2636,6 +2636,32 @@ buffer?\" conflict (a hard error in batch)."
       (md-mode-show-source)
       (should (equal (buffer-string) source)))))
 
+(ert-deftest md-mode-renders-numeric-inline-math ()
+  (with-temp-buffer
+    (insert "Use $2^3 x$, $2 + x$, or $2 + \\$x$.\n")
+    (should-not (md-render--render-delimited-math [] nil))
+    (dolist (formula '("$2^3 x$" "$2 + x$" "$2 + \\$x$"))
+      (goto-char (point-min))
+      (search-forward formula)
+      (should-not
+       (text-property-not-all (match-beginning 0) (point) 'md-render-frozen t)))))
+
+(ert-deftest md-mode-renders-inline-math-on-lines-with-prices ()
+  (with-temp-buffer
+    (insert "Pay $5 for one ticket or $10 for two. Compare $2 + x$ and $y$.\n"
+            "The quoted price is $20.00 + fees. Then use $z$.\n")
+    (should-not (md-render--render-delimited-math [] nil))
+    (dolist (price '("$5" "$10" "$20.00"))
+      (goto-char (point-min))
+      (search-forward price)
+      (should-not
+       (text-property-not-all (match-beginning 0) (point) 'md-render-frozen nil)))
+    (dolist (formula '("$2 + x$" "$y$" "$z$"))
+      (goto-char (point-min))
+      (search-forward formula)
+      (should-not
+       (text-property-not-all (match-beginning 0) (point) 'md-render-frozen t)))))
+
 (provide 'md-mode-tests)
 
 ;;; md-mode-tests.el ends here

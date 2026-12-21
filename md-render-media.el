@@ -36,6 +36,7 @@
 (require 'color)
 (require 'md-render-core)
 (require 'md-render-inline)
+(require 'rx)
 (require 'url)
 (require 'url-parse)
 (require 'url-util)
@@ -624,21 +625,25 @@ tools are installed."
            ranges))
 
 (defun md-render--dollar-closer (open protected)
-  "Return the `$' closing the inline math opened at OPEN, or nil.
+  "Return the first unescaped `$' after OPEN if it closes inline math.
 The span may not overlap PROTECTED ranges."
-  (let ((eol (md-render--line-end open))
-        (pos (1+ open))
-        (found nil))
-    (while (and (not found) (< pos eol))
-      (when (and (md-render--dollar-closer-p pos)
-                 (not (md-render--overlaps-ranges-p open (1+ pos) protected)))
-        (setq found pos))
-      (setq pos (1+ pos)))
-    found))
+  (cl-loop for pos from (1+ open) below (md-render--line-end open)
+           when (and (eq (char-after pos) ?$) (not (md-render--escaped-p pos)))
+           return (and (md-render--dollar-closer-p pos)
+                       (not (md-render--overlaps-ranges-p open (1+ pos) protected))
+                       pos)))
 
 (defun md-render--digit-p (char)
   "Return non-nil when CHAR is an ASCII digit."
   (and char (<= ?0 char ?9)))
+
+(defun md-render--currency-like-p (content)
+  "Return non-nil if digit-led CONTENT resembles a price followed by prose."
+  (and (string-match-p "[ \t]" content)
+       (not (string-match-p
+             (rx string-start (+ (any "0-9.,")) (* blank)
+                 (any "+*/=^_\\<>()[]{}|-"))
+             content))))
 
 (defun md-render--scan-single-dollar-math (protected)
   "Return (SPANS . PENDING) for `$...$' math outside PROTECTED ranges.
@@ -661,18 +666,18 @@ opener still waiting for its closer, or nil."
               (null next)
               (memq next '(?\s ?\t ?\n ?\r))))
          (t
-          (let* ((closer (md-render--dollar-closer open protected))
+          (let* ((numeric (md-render--digit-p next))
+                 (closer (md-render--dollar-closer open protected))
                  (content (and closer (buffer-substring-no-properties
                                        (1+ open) closer))))
-            (if (and closer
-                     (not (and (md-render--digit-p next)
-                               (string-match-p "[ \t\n]" content))))
-                (progn
-                  (push (cons open (1+ closer)) spans)
-                  (goto-char (1+ closer)))
-              (unless (md-render--digit-p next)
-                (setq pending (if pending (min pending open) open)))
-              (goto-char (md-render--line-end open))))))))
+            (cond
+             ((and closer (not (and numeric (md-render--currency-like-p content))))
+              (push (cons open (1+ closer)) spans)
+              (goto-char (1+ closer)))
+             ;; An apparent price must not hide later math on the same line.
+             ((not numeric)
+              (setq pending (if pending (min pending open) open))
+              (goto-char (md-render--line-end open)))))))))
     (cons (nreverse spans) pending)))
 
 (defun md-render--render-delimited-math (protected available)
