@@ -1458,6 +1458,28 @@
       (md-mode-show-source)
       (should (equal (buffer-string) source)))))
 
+(ert-deftest md-mode-render-wrapped-bold-before-setext-roundtrips ()
+  (dolist (source '("**first\nsecond**\n===\n"
+                    "__first\nsecond__\n---\n"))
+    (with-temp-buffer
+      (insert source)
+      (md-mode)
+      (md-mode-render)
+      (md-mode-show-source)
+      (should (equal (buffer-string) source)))))
+
+(ert-deftest md-mode-render-bold-after-rejected-wrapped-bold ()
+  (dolist (source '("**unclosed\n2. **.env**\n"
+                    "__unclosed\n2. __.env__\n"))
+    (with-temp-buffer
+      (insert source)
+      (md-mode)
+      (md-mode-render)
+      (should (md-mode-tests--has-face-p ".env" 'md-render-bold))
+      (should-not (md-mode-tests--has-face-p "unclosed" 'md-render-bold))
+      (md-mode-show-source)
+      (should (equal (buffer-string) source)))))
+
 (ert-deftest md-mode-render-embeds-table-as-one-widget-with-body-text ()
   (with-temp-buffer
     (let ((source (concat "Before.\n\n"

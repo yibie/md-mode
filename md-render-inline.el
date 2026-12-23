@@ -32,6 +32,7 @@
 
 (require 'cl-lib)
 (require 'md-render-core)
+(require 'rx)
 
 ;;;; Replacing markup
 
@@ -52,9 +53,9 @@ START already carried a stored source."
   "Rewrite every unprotected match of REGEXP in the buffer.
 GROUP is the regexp group that spans the markup.  Matches wholly inside
 AVOID-RANGES are skipped.  FUNCTION is called with point after the match
-and the match data set; it rewrites the markup and returns the position
-to continue from, or nil to continue after the markup.  Return non-nil
-when FUNCTION rewrote anything."
+and the match data set.  It returns the next position after a rewrite,
+a (resume . POSITION) cons to resume without rewriting, or nil to skip
+past the markup.  Return non-nil when FUNCTION rewrote anything."
   (let ((case-fold-search nil)
         (changed nil))
     (goto-char (point-min))
@@ -64,10 +65,12 @@ when FUNCTION rewrote anything."
              (range (md-render-in-avoid-range-p start end avoid-ranges)))
         (if range
             (goto-char (max end (cdr range)))
-          (let ((next (funcall function)))
-            (when next
-              (setq changed t))
-            (goto-char (or next end))))))
+          (pcase (funcall function)
+            (`(resume . ,position) (goto-char position))
+            ('nil (goto-char end))
+            (next
+             (setq changed t)
+             (goto-char next))))))
     changed))
 
 ;;;; Emphasis
@@ -114,6 +117,11 @@ AVOID-RANGES contains spans handled separately, such as inline code."
                   (not (looking-at-p "[ \t]*\\(?:#+[ \t]\\|[>|<]\\)")))
            (progn (forward-line 1)
                   (not (re-search-forward md-render--bold-block-start-regexp end t)))
+           ;; A Setext rewrite must not split the stored source of this span.
+           (progn (goto-char end)
+                  (forward-line 1)
+                  (not (looking-at-p (rx (* blank) (or (+ "=") (+ "-"))
+                                         (* blank) line-end))))
            (not (cl-some (lambda (range)
                            (and (< (car range) end) (< start (cdr range))))
                          avoid-ranges))))))
@@ -127,8 +135,9 @@ Matches inside AVOID-RANGES are skipped.  Return non-nil on change."
      (let* ((start (match-beginning 1))
             (end (match-end 1))
             (inner (match-string 2)))
-       (when (or (not (string-search "\n" inner))
-                 (md-render--wrapped-bold-p start end avoid-ranges))
+       (if (and (string-search "\n" inner)
+                (not (md-render--wrapped-bold-p start end avoid-ranges)))
+           (cons 'resume (+ start 2))
          (setq end (md-render--replace-markup start end inner))
          (add-face-text-property start end face)
          end)))))
