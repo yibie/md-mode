@@ -642,8 +642,24 @@ The span may not overlap PROTECTED ranges."
   (and (string-match-p "[ \t]" content)
        (not (string-match-p
              (rx string-start (+ (any "0-9.,")) (* blank)
-                 (any "+*/=^_\\<>()[]{}|-"))
+                 (or (seq (opt alpha (* blank)) (any "+*/=^_\\<>()[]{}|-"))
+                     (seq alpha (* blank) string-end)))
+             content))
+       (not (string-match-p
+             (rx string-start (+ digit)
+                 (+ (seq "," (* blank) (opt (any "+-")) (+ digit)))
+                 (* blank) string-end)
              content))))
+
+(defun md-render--dollar-opens-after-price-p (pos protected)
+  "Recognize a possible math opener at dollar position POS after a price.
+Do not look for a closer across PROTECTED ranges."
+  (let ((next (char-after (1+ pos))))
+    (and (not (memq next '(nil ?\s ?\t ?\n ?\r ?$
+                               ?, ?\; ?: ?! ?? ?\) ?\] ?\})))
+         (or (not (eq next ?.)) (md-render--digit-p (char-after (+ pos 2))))
+         (or (memq (char-before pos) '(?\( ?\[ ?\{ ?* ?_))
+             (md-render--dollar-closer pos protected)))))
 
 (defun md-render--scan-single-dollar-math (protected)
   "Return (SPANS . PENDING) for `$...$' math outside PROTECTED ranges.
@@ -668,13 +684,28 @@ opener still waiting for its closer, or nil."
          (t
           (let* ((numeric (md-render--digit-p next))
                  (closer (md-render--dollar-closer open protected))
-                 (content (and closer (buffer-substring-no-properties
-                                       (1+ open) closer))))
+                 (content (and numeric closer
+                               (buffer-substring-no-properties (1+ open) closer)))
+                 (currency-like (and content
+                                     (md-render--currency-like-p content))))
             (cond
-             ((and closer (not (and numeric (md-render--currency-like-p content))))
+             ;; Leave a new formula's opening dollar for the next scan.
+             ((and content
+                   (or currency-like
+                       (string-match-p
+                        (rx string-start (+ (any "0-9.,"))
+                            (or (* blank)
+                                (seq "/" (+ alpha)
+                                     (opt (seq (+ blank) (* nonl)))))
+                            (+ (any "([{*_")) string-end)
+                        content))
+                   (md-render--dollar-opens-after-price-p closer protected))
+              (goto-char closer))
+             (currency-like
+              (goto-char (1+ closer)))
+             (closer
               (push (cons open (1+ closer)) spans)
               (goto-char (1+ closer)))
-             ;; An apparent price must not hide later math on the same line.
              ((not numeric)
               (setq pending (if pending (min pending open) open))
               (goto-char (md-render--line-end open)))))))))
