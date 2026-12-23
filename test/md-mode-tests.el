@@ -1423,6 +1423,63 @@
     (should-not (buffer-modified-p))
     (should (equal (buffer-string) md-mode-tests--source))))
 
+(ert-deftest md-mode-render-bold-across-line-breaks ()
+  (dolist (delimiter '("**" "__"))
+    (with-temp-buffer
+      (let* ((text "first line\n   second line\n   third line")
+             (source (concat "1. " delimiter text delimiter ", then plain text.\n")))
+        (insert source)
+        (md-mode)
+        (set-buffer-modified-p nil)
+        (md-mode-render)
+        (should (equal (buffer-substring-no-properties (point-min) (point-max))
+                       (concat "1. " text ", then plain text.\n")))
+        (dolist (line '("first line" "second line" "third line"))
+          (should (md-mode-tests--has-face-p line 'md-render-bold)))
+        (should-not (md-mode-tests--has-face-p "plain text" 'md-render-bold))
+        (md-mode-show-source)
+        (should-not (buffer-modified-p))
+        (should (equal (buffer-string) source))))))
+
+(ert-deftest md-mode-render-bold-stays-within-a-block ()
+  (dolist (source '("**first\n \nsecond**\n"
+                    "1. **first\n2. second**\n"
+                    "# **heading\nparagraph**\n"
+                    "**paragraph\n# heading**\n"
+                    "**paragraph\n```text\ncode\n```\nparagraph**\n"
+                    "**first\n`code` second**\n"))
+    (with-temp-buffer
+      (insert source)
+      (md-mode)
+      (md-mode-render)
+      (should-not (md-mode-tests--has-face-p
+                   (if (string-search "first" source) "first" "paragraph")
+                   'md-render-bold))
+      (md-mode-show-source)
+      (should (equal (buffer-string) source)))))
+
+(ert-deftest md-mode-render-wrapped-bold-before-setext-roundtrips ()
+  (dolist (source '("**first\nsecond**\n===\n"
+                    "__first\nsecond__\n---\n"))
+    (with-temp-buffer
+      (insert source)
+      (md-mode)
+      (md-mode-render)
+      (md-mode-show-source)
+      (should (equal (buffer-string) source)))))
+
+(ert-deftest md-mode-render-bold-after-rejected-wrapped-bold ()
+  (dolist (source '("**unclosed\n2. **.env**\n"
+                    "__unclosed\n2. __.env__\n"))
+    (with-temp-buffer
+      (insert source)
+      (md-mode)
+      (md-mode-render)
+      (should (md-mode-tests--has-face-p ".env" 'md-render-bold))
+      (should-not (md-mode-tests--has-face-p "unclosed" 'md-render-bold))
+      (md-mode-show-source)
+      (should (equal (buffer-string) source)))))
+
 (ert-deftest md-mode-render-embeds-table-as-one-widget-with-body-text ()
   (with-temp-buffer
     (let ((source (concat "Before.\n\n"
