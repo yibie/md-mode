@@ -2693,6 +2693,82 @@ buffer?\" conflict (a hard error in batch)."
       (md-mode-show-source)
       (should (equal (buffer-string) source)))))
 
+(ert-deftest md-mode-renders-numeric-inline-math ()
+  (with-temp-buffer
+    (insert "Use $2^3 x$, $2 + x$, or $2 + \\$x$.\n"
+            "Compute $2x + 1$, and $y$. Also use $2 x + 1$.\n"
+            "Values $1, 2, 3$. Divide with $5/x$ or $5 / x$.\n")
+    (should-not (md-render--render-delimited-math [] nil))
+    (dolist (formula '("$2^3 x$" "$2 + x$" "$2 + \\$x$"
+                       "$2x + 1$" "$y$" "$2 x + 1$"
+                       "$1, 2, 3$" "$5/x$" "$5 / x$"))
+      (goto-char (point-min))
+      (search-forward formula)
+      (should-not
+       (text-property-not-all (match-beginning 0) (point) 'md-render-frozen t)))))
+
+(ert-deftest md-mode-renders-inline-math-on-lines-with-prices ()
+  (with-temp-buffer
+    (insert "Pay $5 for one ticket or $10 for two. Compare $2 + x$ and $y$.\n"
+            "The quoted price is $20.00 + fees. Then use $z$.\n")
+    (should-not (md-render--render-delimited-math [] nil))
+    (dolist (price '("$5" "$10" "$20.00"))
+      (goto-char (point-min))
+      (search-forward price)
+      (should-not
+       (text-property-not-all (match-beginning 0) (point) 'md-render-frozen nil)))
+    (dolist (formula '("$2 + x$" "$y$" "$z$"))
+      (goto-char (point-min))
+      (search-forward formula)
+      (should-not
+       (text-property-not-all (match-beginning 0) (point) 'md-render-frozen t)))))
+
+(ert-deftest md-mode-recovers-after-rejected-numeric-inline-math ()
+  (dolist (source '("Use $12 widgets$, then $z$.\n"
+                    "Use $12 widgets$, then ($z$).\n"))
+    (with-temp-buffer
+      (insert source)
+      (should-not (md-render--render-delimited-math [] nil))
+      (goto-char (point-min))
+      (search-forward "$12 widgets$")
+      (should-not
+       (text-property-not-all (match-beginning 0) (point) 'md-render-frozen nil))
+      (search-forward "$z$")
+      (should-not
+       (text-property-not-all (match-beginning 0) (point) 'md-render-frozen t)))))
+
+(ert-deftest md-mode-preserves-math-openers-after-prices ()
+  (dolist (source '("Pay $5/day ($x$).\n"
+                    "Pay $5/day for access [$x$].\n"
+                    "Pay $5 for one ticket {$x$}.\n"
+                    "Pay $5 for **$x$**.\n"
+                    "Pay $5/day **$x$**.\n"
+                    "Pay $5 for one ticket$x$.\n"
+                    "Pay $5 ($x$).\n"
+                    "Pay $5 for $x$.\n"
+                    "Quote \\$5, then compute $x$.\n"))
+    (with-temp-buffer
+      (insert source)
+      (should-not (md-render--render-delimited-math [] nil))
+      (goto-char (point-min))
+      (search-forward "$x$")
+      (should-not
+       (text-property-not-all (point-min) (match-beginning 0)
+                              'md-render-frozen nil))
+      (should-not
+       (text-property-not-all (match-beginning 0) (point) 'md-render-frozen t)))))
+
+(ert-deftest md-mode-math-watermark-tracks-an-unfinished-formula ()
+  (with-temp-buffer
+    (insert "Use $($ and then $x")
+    (let ((pending (md-render--render-delimited-math [] nil)))
+      (goto-char (point-min))
+      (search-forward "$($")
+      (should-not
+       (text-property-not-all (match-beginning 0) (point) 'md-render-frozen t))
+      (search-forward "$x")
+      (should (equal pending (match-beginning 0))))))
+
 (provide 'md-mode-tests)
 
 ;;; md-mode-tests.el ends here
