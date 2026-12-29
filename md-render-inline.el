@@ -39,12 +39,15 @@
 (defun md-render--replace-markup (start end text)
   "Replace START to END with TEXT and return the end of the new text.
 The original Markdown is stored on the new text unless the character at
-START already carried a stored source."
+START already carried a stored source.  Markers at START stay before
+the new text and markers at END stay after it."
   (let ((source (unless (get-text-property start 'md-render-source)
                   (md-render-reconstruct start end))))
     (goto-char start)
-    (delete-region start end)
+    ;; Deleting first would move a marker at END before the new text, so
+    ;; an adjacent code span would swallow it.
     (insert text)
+    (delete-region (point) (+ (point) (- end start)))
     (when source
       (put-text-property start (point) 'md-render-source source))
     (point)))

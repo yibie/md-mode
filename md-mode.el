@@ -51,6 +51,10 @@
 (defvar-local md-mode--rendered-p nil
   "Non-nil when the current buffer displays rendered Markdown.")
 
+(defvar-local md-mode--rendered-source nil
+  "Markdown source of the rendered view as (BUFFER CHAR-TICK . SOURCE).
+SOURCE is valid only in BUFFER while its character tick is CHAR-TICK.")
+
 (defvar-local md-mode--render-after-save-p nil
   "Non-nil when a successful save should restore the rendered view.")
 
@@ -2382,6 +2386,57 @@ Preserve rendered properties when Font Lock is disabled or restarted."
       (md-mode-outdent-list-item)
     (outline-cycle-buffer)))
 
+(defun md-mode--keep-source (source)
+  "Remember SOURCE as the source of the current rendered text.
+Forget the remembered source when SOURCE is nil."
+  (setq md-mode--rendered-source
+        (and source
+             (cons (current-buffer)
+                   (cons (buffer-chars-modified-tick) source)))))
+
+(defun md-mode--kept-source ()
+  "Return the remembered source, or nil once the rendered text changed.
+A cloned buffer copies the variable but not the buffer it names, so it
+never uses the source of the original."
+  (pcase md-mode--rendered-source
+    (`(,buffer ,tick . ,source)
+     (and (eq buffer (current-buffer))
+          (= tick (buffer-chars-modified-tick))
+          source))))
+
+(defun md-mode--current-source ()
+  "Return the Markdown source of the whole rendered buffer.
+Reconstruct it from the rendered text when that text was edited."
+  (or (md-mode--kept-source)
+      (save-restriction
+        (widen)
+        (md-render-reconstruct (point-min) (point-max)))))
+
+(defun md-mode--discard-write-buffer ()
+  "Kill the current buffer made by `md-mode--annotate-write'.
+Drop its auto-save name first so killing it leaves that file alone."
+  (setq buffer-auto-save-file-name nil)
+  (kill-buffer))
+
+(defun md-mode--annotate-write (start _end)
+  "Write Markdown source when START is nil in a rendered view.
+START is nil when the whole buffer is written, as auto-saving does.
+This is a `write-region-annotate-functions' member, so making another
+buffer current replaces the text to write."
+  (when (and md-mode--rendered-p (null start))
+    (let ((source (md-mode--current-source))
+          (coding buffer-file-coding-system)
+          (auto-save-name buffer-auto-save-file-name))
+      (set-buffer (generate-new-buffer " *md-mode-source*" t))
+      (insert source)
+      ;; Emacs picks the encoding from these: the visited file's for a
+      ;; plain write, its internal one for an auto-save.
+      (setq buffer-file-coding-system coding
+            buffer-auto-save-file-name auto-save-name)
+      (setq-local write-region-post-annotation-function
+                  #'md-mode--discard-write-buffer)))
+  nil)
+
 (defun md-mode--source-position-at-point ()
   "Return the source position corresponding to point in rendered Markdown."
   (let* ((position (point))
@@ -2510,6 +2565,7 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
                      (not (equal (car widths)
                                  md-mode--table-widget-width))))
         (let ((modified (buffer-modified-p))
+              (source (md-mode--kept-source))
               (buffer-undo-list t)
               (inhibit-read-only t)
               (width (car widths)))
@@ -2541,6 +2597,7 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
                                        md-render-source)))
                   (textui-attach-widget widget from to)))
               (setq md-mode--table-widget-width width)))
+          (md-mode--keep-source source)
           (set-buffer-modified-p modified))))))
 
 (defun md-mode--refresh-table-widget-layout-after-scale ()
@@ -2555,6 +2612,9 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
   (unless md-mode--rendered-p
     (outline-show-all)
     (let ((modified (buffer-modified-p))
+          (source (save-restriction
+                    (widen)
+                    (buffer-substring-no-properties (point-min) (point-max))))
           (buffer-undo-list t)
           (inhibit-read-only t)
           ;; Rendering is a view change, not an edit: a nil
@@ -2575,6 +2635,7 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
           (with-silent-modifications
             (md-render-replace-markup :force t :defer-tables t)
             (md-mode--attach-table-widgets))))
+      (md-mode--keep-source source)
       (md-mode--set-rendered-p t)
       (md-mode--scale-heading-fallback-font)
       (set-buffer-modified-p modified)
@@ -2599,10 +2660,11 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
         (widen)
         (setq source-point (md-mode--source-position-at-point))
         (with-silent-modifications
-          (md-mode--clear-table-widgets)
-          (let ((source (md-render-reconstruct (point-min) (point-max))))
+          (let ((source (md-mode--current-source)))
+            (md-mode--clear-table-widgets)
             (erase-buffer)
-            (insert source))))
+            (insert source))
+          (md-mode--keep-source nil)))
       (md-mode--set-rendered-p nil)
       (font-lock-flush)
       (goto-char (min source-point (point-max)))
@@ -2708,6 +2770,7 @@ Reset the pending state on every save, including retries after a failure."
   (add-hook 'post-command-hook #'md-mode--toc-refresh-if-dirty nil t)
   (add-hook 'before-save-hook #'md-mode--before-save nil t)
   (add-hook 'after-save-hook #'md-mode--after-save t t)
+  (add-hook 'write-region-annotate-functions #'md-mode--annotate-write nil t)
   (add-hook 'before-revert-hook #'md-mode-show-source nil t)
   (add-hook 'change-major-mode-hook #'md-mode-show-source nil t)
   (add-hook 'change-major-mode-hook #'md-mode--stop-table-overflow nil t)

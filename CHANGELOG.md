@@ -16,6 +16,10 @@
   (#15).
 - Preserve the leading whitespace of indented ATX headings when showing the
   source or saving from the rendered view.
+- Keep emphasized text that touches inline code, and fenced blocks that hold
+  a single blank line.
+- Save, auto-save and restore the original Markdown from an unedited rendered
+  view instead of rebuilding it from the rendered text.
 
 ### Tests
 
