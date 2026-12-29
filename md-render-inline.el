@@ -204,7 +204,7 @@ one layer per round."
             (title-end (match-end 2))
             (level (min 6 (- (match-end 1) hashes)))
             (source (unless (get-text-property hashes 'md-render-source)
-                      (md-render-reconstruct hashes title-end)))
+                      (md-render-reconstruct line-start title-end)))
             (end (- title-end (- title-start line-start))))
        (delete-region line-start title-start)
        (md-render--mark-heading line-start end level)

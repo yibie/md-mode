@@ -14,6 +14,8 @@
 - Limit Mermaid, PlantUML and Graphviz previews by
   `md-render-image-max-width` instead of a fixed 90% of the window width
   (#15).
+- Preserve the leading whitespace of indented ATX headings when showing the
+  source or saving from the rendered view.
 
 ### Tests
 

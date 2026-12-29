@@ -15,6 +15,9 @@
                              (file-name-directory
                               (or load-file-name buffer-file-name))))
 
+(declare-function md-mode--heading-entries "md-mode" ())
+(declare-function md-render-replace-markup "md-render" (&rest args))
+
 (defconst md-mode-tests--source
   "# Title\n\nHello **world**, *italic*, and `code`.\n"
   "Markdown used by mode transition tests.")
@@ -1423,6 +1426,42 @@
     (should-not (buffer-modified-p))
     (should (equal (buffer-string) md-mode-tests--source))))
 
+(ert-deftest md-mode-render-indented-headings-round-trip ()
+  (dolist (indent '(" " "  " "   " "    " "\t"))
+    (let ((source (concat "# A\n\n" indent "# B\n\n" indent "## C ##\n")))
+      (with-temp-buffer
+        (insert source)
+        (md-mode)
+        (set-buffer-modified-p nil)
+        (md-mode-render)
+        ;; Indentation stays hidden and headings stay discoverable.
+        (should (equal (buffer-string) "A\n\nB\n\nC ##\n"))
+        (should (md-mode-tests--has-face-p "B" 'md-render-header-1))
+        (should (md-mode-tests--has-face-p "C" 'md-render-header-2))
+        (should (equal (mapcar (lambda (entry)
+                                 (cons (plist-get entry :level)
+                                       (plist-get entry :title)))
+                               (md-mode--heading-entries))
+                       '((1 . "A") (1 . "B") (2 . "C ##"))))
+        (goto-char (point-min))
+        (search-forward "B")
+        (backward-char)
+        (md-mode-show-source)
+        (should (equal (buffer-string) source))
+        (should (looking-at-p "B$"))
+        (should-not (buffer-modified-p))))))
+
+(ert-deftest md-mode-streamed-indented-heading-reconstructs ()
+  (with-temp-buffer
+    (insert "  # B")
+    (md-render-replace-markup)
+    (goto-char (point-max))
+    (insert "\n  # # C\nmore\n")
+    (md-render-replace-markup)
+    (md-render-replace-markup :force t)
+    (should (equal (md-render-reconstruct (point-min) (point-max))
+                   "  # B\n  # # C\nmore\n"))))
+
 (ert-deftest md-mode-render-bold-across-line-breaks ()
   (dolist (delimiter '("**" "__"))
     (with-temp-buffer
@@ -2438,6 +2477,40 @@ always overstates the usable width."
                     (buffer-string))
                   md-mode-tests--source)))
       (delete-file file))))
+
+(ert-deftest md-mode-rendered-save-preserves-indented-heading-bytes ()
+  (dolist (indent '(" " "  " "   "))
+    (let* ((source (concat "# A\n\n" indent "# B\n\ntext\n"))
+           (file (make-temp-file "md-mode-indented-heading-" nil ".md" source))
+           (make-backup-files nil)
+           buffer)
+      (unwind-protect
+          (progn
+            (setq buffer (find-file-noselect file))
+            (with-current-buffer buffer
+              (should (derived-mode-p 'md-mode))
+              (md-mode-toggle-markup)
+              (should md-mode--rendered-p)
+              (should-not (buffer-modified-p))
+              ;; Force the write that `save-buffer' skips when unmodified.
+              (set-buffer-modified-p t)
+              (save-buffer)
+              (should md-mode--rendered-p)
+              (should-not (buffer-modified-p)))
+            (should (equal (with-temp-buffer
+                             (set-buffer-multibyte nil)
+                             (insert-file-contents-literally file)
+                             (buffer-string))
+                           source))
+            (with-current-buffer buffer
+              (md-mode-toggle-markup)
+              (should-not md-mode--rendered-p)
+              (should (equal (buffer-string) source))))
+        (when (buffer-live-p buffer)
+          (with-current-buffer buffer
+            (set-buffer-modified-p nil))
+          (kill-buffer buffer))
+        (delete-file file)))))
 
 (ert-deftest md-mode-table-inline-markup-save-writes-source ()
   (dolist (rendered '(nil t))
