@@ -15,6 +15,12 @@
                              (file-name-directory
                               (or load-file-name buffer-file-name))))
 
+(declare-function md-mode--heading-entries "md-mode" ())
+(declare-function md-mode--refresh-table-widget-layout "md-mode"
+                  (&optional force))
+(declare-function md-mode-toggle-todo "md-mode" ())
+(declare-function md-render-replace-markup "md-render" (&rest args))
+
 (defconst md-mode-tests--source
   "# Title\n\nHello **world**, *italic*, and `code`.\n"
   "Markdown used by mode transition tests.")
@@ -1423,6 +1429,105 @@
     (should-not (buffer-modified-p))
     (should (equal (buffer-string) md-mode-tests--source))))
 
+(ert-deftest md-mode-render-indented-headings-round-trip ()
+  (dolist (indent '(" " "  " "   " "    " "\t"))
+    (let ((source (concat "# A\n\n" indent "# B\n\n" indent "## C ##\n")))
+      (with-temp-buffer
+        (insert source)
+        (md-mode)
+        (set-buffer-modified-p nil)
+        (md-mode-render)
+        ;; Indentation stays hidden and headings stay discoverable.
+        (should (equal (buffer-string) "A\n\nB\n\nC ##\n"))
+        (should (md-mode-tests--has-face-p "B" 'md-render-header-1))
+        (should (md-mode-tests--has-face-p "C" 'md-render-header-2))
+        (should (equal (mapcar (lambda (entry)
+                                 (cons (plist-get entry :level)
+                                       (plist-get entry :title)))
+                               (md-mode--heading-entries))
+                       '((1 . "A") (1 . "B") (2 . "C ##"))))
+        (goto-char (point-min))
+        (search-forward "B")
+        (backward-char)
+        (md-mode-show-source)
+        (should (equal (buffer-string) source))
+        (should (looking-at-p "B$"))
+        (should-not (buffer-modified-p))))))
+
+(ert-deftest md-mode-streamed-indented-heading-reconstructs ()
+  (with-temp-buffer
+    (insert "  # B")
+    (md-render-replace-markup)
+    (goto-char (point-max))
+    (insert "\n  # # C\nmore\n")
+    (md-render-replace-markup)
+    (md-render-replace-markup :force t)
+    (should (equal (md-render-reconstruct (point-min) (point-max))
+                   "  # B\n  # # C\nmore\n"))))
+
+(ert-deftest md-mode-render-keeps-emphasis-beside-inline-code ()
+  (dolist (case '(("**b**`c`\n" "bc\n" md-render-bold)
+                  ("__b__`c`\n" "bc\n" md-render-bold)
+                  ("*b*`c`\n" "bc\n" md-render-italic)
+                  ("_b_`c`\n" "bc\n" md-render-italic)
+                  ("~~b~~`c`\n" "bc\n" md-render-strikethrough)
+                  ("`c`~~b~~\n" "cb\n" md-render-strikethrough)
+                  ("x ~~a~~`c`~~b~~ y\n" "x acb y\n"
+                   md-render-strikethrough)
+                  ;; These delimiters need surrounding space to be emphasis.
+                  ("`c`**b**\n" "c**b**\n")
+                  ("`c`__b__\n" "c__b__\n")
+                  ("`c`*b*\n" "c*b*\n")
+                  ("`c`_b_\n" "c_b_\n")))
+    (pcase-let ((`(,source ,visible ,face) case))
+      (with-temp-buffer
+        (insert source)
+        (md-render-replace-markup)
+        (should (equal (buffer-substring-no-properties
+                        (point-min) (point-max))
+                       visible))
+        (should (md-mode-tests--has-face-p "c" 'md-render-inline-code))
+        (should-not (md-mode-tests--has-face-p "b" 'md-render-inline-code))
+        (when face
+          (should (md-mode-tests--has-face-p "b" face))
+          (should-not (md-mode-tests--has-face-p "c" face)))
+        (should (equal (md-render-reconstruct (point-min) (point-max))
+                       source))))))
+
+(ert-deftest md-mode-render-keeps-emphasis-beside-code-in-table-cells ()
+  (let ((source (concat "| A | B |\n|---|---|\n"
+                        "| **left**`code` | `code`~~right~~ |\n")))
+    (with-temp-buffer
+      (insert source)
+      (md-mode)
+      (md-mode-render)
+      (should md-mode--table-widgets)
+      (dolist (text '("leftcode" "coderight"))
+        (goto-char (point-min))
+        (should (search-forward text nil t)))
+      ;; Check the rendered text itself, not the source kept for saving.
+      (should (equal (md-render-reconstruct (point-min) (point-max))
+                     source)))))
+
+(ert-deftest md-mode-render-blank-fenced-block-reconstructs ()
+  (dolist (source '("```\n\n```\n" "```el\n\n```\n" "```\n\n```"
+                    "a\n```\n\n```\nb\n" "  ```\n\n  ```\n"
+                    "```\n\n```\n```\n\n```\n"))
+    (with-temp-buffer
+      (insert source)
+      (dotimes (_ 2)
+        (md-render-replace-markup :force t)
+        (should (equal (md-render-reconstruct (point-min) (point-max))
+                       source)))))
+  (with-temp-buffer
+    (insert "a\n```\n\n")
+    (md-render-replace-markup)
+    (goto-char (point-max))
+    (insert "```\nb\n")
+    (md-render-replace-markup)
+    (should (equal (md-render-reconstruct (point-min) (point-max))
+                   "a\n```\n\n```\nb\n"))))
+
 (ert-deftest md-mode-render-bold-across-line-breaks ()
   (dolist (delimiter '("**" "__"))
     (with-temp-buffer
@@ -2438,6 +2543,188 @@ always overstates the usable width."
                     (buffer-string))
                   md-mode-tests--source)))
       (delete-file file))))
+
+(ert-deftest md-mode-rendered-save-preserves-indented-heading-bytes ()
+  (dolist (indent '(" " "  " "   "))
+    (let* ((source (concat "# A\n\n" indent "# B\n\ntext\n"))
+           (file (make-temp-file "md-mode-indented-heading-" nil ".md" source))
+           (make-backup-files nil)
+           buffer)
+      (unwind-protect
+          (progn
+            (setq buffer (find-file-noselect file))
+            (with-current-buffer buffer
+              (should (derived-mode-p 'md-mode))
+              (md-mode-toggle-markup)
+              (should md-mode--rendered-p)
+              (should-not (buffer-modified-p))
+              ;; Force the write that `save-buffer' skips when unmodified.
+              (set-buffer-modified-p t)
+              (save-buffer)
+              (should md-mode--rendered-p)
+              (should-not (buffer-modified-p)))
+            (should (equal (with-temp-buffer
+                             (set-buffer-multibyte nil)
+                             (insert-file-contents-literally file)
+                             (buffer-string))
+                           source))
+            (with-current-buffer buffer
+              (md-mode-toggle-markup)
+              (should-not md-mode--rendered-p)
+              (should (equal (buffer-string) source))))
+        (when (buffer-live-p buffer)
+          (with-current-buffer buffer
+            (set-buffer-modified-p nil))
+          (kill-buffer buffer))
+        (delete-file file)))))
+
+(defun md-mode-tests--file-bytes (file)
+  "Return the literal contents of FILE."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert-file-contents-literally file)
+    (buffer-string)))
+
+(defun md-mode-tests--call-with-edited-file (source function)
+  "Visit a file holding SOURCE, edit its end and call FUNCTION.
+FUNCTION runs in the selected visiting buffer with the file name and
+the edited source as arguments."
+  (let* ((file (make-temp-file "md-mode-edited-" nil ".md" source))
+         (make-backup-files nil)
+         (buffer (find-file-noselect file)))
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer buffer)
+          (goto-char (point-max))
+          (insert "\nedited elsewhere\n")
+          (funcall function file (concat source "\nedited elsewhere\n")))
+      (when (buffer-live-p buffer)
+        (with-current-buffer buffer
+          (set-buffer-modified-p nil))
+        (kill-buffer buffer))
+      (delete-file file))))
+
+(defconst md-mode-tests--fragile-sources
+  '("**b**`c`\n" "`c`~~b~~\n" "| **b**`c` |\n|---|\n| `c`~~b~~ |\n"
+    "a\n```\n\n```\nb\n" "a\n\n   # b\n"
+    ;; Reconstruction alone still loses text in the sources below.
+    "# A [b\nc](u)\n" "A [b\n===\nc](u)\n"
+    "```\nx\n```\n---\n" "```\n```\n[l](u)\n```\n"
+    "  **# x** y\n" "*# *A\n")
+  "Markdown whose unedited parts must survive the rendered view.")
+
+(ert-deftest md-mode-rendered-save-keeps-unedited-text ()
+  (dolist (source md-mode-tests--fragile-sources)
+    (md-mode-tests--call-with-edited-file
+     source
+     (lambda (file expected)
+       (md-mode-toggle-markup)
+       (should (buffer-modified-p))
+       (save-buffer)
+       (should md-mode--rendered-p)
+       (should-not (buffer-modified-p))
+       (should (equal (md-mode-tests--file-bytes file) expected))
+       (dotimes (_ 3)
+         (md-mode-toggle-markup)
+         (should-not md-mode--rendered-p)
+         (should (equal (buffer-string) expected))
+         (md-mode-toggle-markup)
+         (should md-mode--rendered-p))
+       (md-mode-refresh-render)
+       (md-mode-toggle-markup)
+       (should (equal (buffer-string) expected))
+       (should-not (buffer-modified-p))))))
+
+(ert-deftest md-mode-table-relayout-keeps-unedited-text ()
+  (md-mode-tests--call-with-edited-file
+   "# A [b\nc](u)\n\n| a |\n|---|\n| 1 |\n"
+   (lambda (_file expected)
+     (md-mode-render)
+     (let ((tick (buffer-chars-modified-tick)))
+       (md-mode--refresh-table-widget-layout t)
+       (should (/= tick (buffer-chars-modified-tick))))
+     (md-mode-show-source)
+     (should (equal (buffer-string) expected)))))
+
+(ert-deftest md-mode-rendered-view-edits-survive-saving ()
+  (dolist (relayout '(nil t))
+    (md-mode-tests--call-with-edited-file
+     "# T\n\n- [ ] one\n- [ ] two\n\n| a |\n|---|\n| 1 |\n"
+     (lambda (file expected)
+       (setq expected (string-replace "[ ] two" "[x] two" expected))
+       (md-mode-render)
+       (goto-char (point-min))
+       (search-forward "two")
+       ;; The view is read-only, so only code can edit it.
+       (should-error (md-mode-toggle-todo) :type 'buffer-read-only)
+       (let ((inhibit-read-only t))
+         (md-mode-toggle-todo))
+       (when relayout
+         (md-mode--refresh-table-widget-layout t))
+       (save-buffer)
+       (should md-mode--rendered-p)
+       (should (equal (md-mode-tests--file-bytes file) expected))
+       (md-mode-show-source)
+       (should (equal (buffer-string) expected))))))
+
+(ert-deftest md-mode-rendered-view-replaced-text-wins ()
+  (md-mode-tests--call-with-edited-file
+   "# Old\n"
+   (lambda (_file _expected)
+     (md-mode-render)
+     (let ((inhibit-read-only t))
+       (erase-buffer)
+       (insert "# New\n"))
+     (md-mode-show-source)
+     (should (equal (buffer-string) "# New\n")))))
+
+(ert-deftest md-mode-rendered-auto-save-writes-source ()
+  (dolist (source (append (list "a\r\n**b**\r\n"
+                                (encode-coding-string "\ufeff# A\n" 'utf-8))
+                          md-mode-tests--fragile-sources))
+    (let (contents)
+      ;; Auto-saving must write the same bytes from either view.
+      (dolist (rendered '(nil t))
+        (md-mode-tests--call-with-edited-file
+         source
+         (lambda (file _expected)
+           (setq buffer-auto-save-file-name (concat file ".auto"))
+           (unwind-protect
+               (progn
+                 (when rendered
+                   (md-mode-render)
+                   (narrow-to-region (point-max) (point-max)))
+                 (do-auto-save t t)
+                 (push (md-mode-tests--file-bytes buffer-auto-save-file-name)
+                       contents)
+                 (should (eq md-mode--rendered-p rendered))
+                 (should (buffer-modified-p)))
+             (delete-file buffer-auto-save-file-name)
+             (setq buffer-auto-save-file-name nil)))))
+      (should (string-search "edited elsewhere" (car contents)))
+      (should (equal (car contents) (cadr contents)))))
+  (should-not (seq-some (lambda (buffer)
+                          (string-prefix-p " *md-mode-source*"
+                                           (buffer-name buffer)))
+                        (buffer-list))))
+
+(ert-deftest md-mode-rendered-buffer-write-keeps-source-encoding ()
+  (md-mode-tests--call-with-edited-file
+   "a\r\n\r\n**b** `c`\r\n"
+   (lambda (file _expected)
+     (md-mode-render)
+     (write-region nil nil file nil 'silent)
+     (should (equal (md-mode-tests--file-bytes file)
+                    "a\r\n\r\n**b** `c`\r\n\r\nedited elsewhere\r\n")))))
+
+(ert-deftest md-mode-rendered-region-write-keeps-visible-text ()
+  (md-mode-tests--call-with-edited-file
+   "**b** `c`\n"
+   (lambda (file _expected)
+     (md-mode-render)
+     (write-region (point-min) (point-max) file nil 'silent)
+     (should (equal (md-mode-tests--file-bytes file)
+                    "b c\n\nedited elsewhere\n")))))
 
 (ert-deftest md-mode-table-inline-markup-save-writes-source ()
   (dolist (rendered '(nil t))

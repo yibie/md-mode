@@ -360,7 +360,9 @@ body is fontified in its mode when HIGHLIGHT is non-nil."
         (when carried
           (add-text-properties panel-end (point) carried))
         (put-text-property start (point) 'md-render-source "")
-        (put-text-property header-end content-end 'md-render-source source)
+        ;; A blank body has no text, so its panel newline holds the source.
+        (put-text-property header-end (max content-end (1+ header-end))
+                           'md-render-source source)
         content-end))))
 
 (defun md-render-source-block-at-point (&optional pos)
