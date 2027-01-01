@@ -403,14 +403,24 @@ independent editing mode."
   "^\\(?:---\\|\\.\\.\\.\\)[ \t]*$"
   "Regexp matching a Markdown front matter delimiter.")
 
+(defun md-mode--face-colors (face)
+  "Return the colors of FACE as face attributes, without its font."
+  (cl-loop for attribute in '(:foreground :background)
+           for color = (face-attribute face attribute nil t)
+           unless (eq color 'unspecified)
+           append (list attribute color)))
+
 (defun md-mode--remap-markdown-mode-faces ()
-  "Reuse compatible `markdown-mode' faces in the current buffer."
+  "Reuse compatible `markdown-mode' faces in the current buffer.
+Take only the colors of the table face.  Its fixed-pitch font would
+otherwise apply to headers and every other row of a rendered table."
   (when md-mode-use-markdown-mode-faces
-    (mapc
-     (pcase-lambda (`(,md-face . ,markdown-face))
-       (when (facep markdown-face)
-         (face-remap-add-relative md-face markdown-face)))
-     md-mode--markdown-face-alist)))
+    (pcase-dolist (`(,md-face . ,markdown-face) md-mode--markdown-face-alist)
+      (when (facep markdown-face)
+        (if (eq markdown-face 'markdown-table-face)
+            (when-let* ((colors (md-mode--face-colors markdown-face)))
+              (face-remap-add-relative md-face colors))
+          (face-remap-add-relative md-face markdown-face))))))
 
 (defun md-mode--inside-fenced-block-p (&optional position)
   "Return non-nil when POSITION or point is inside a fenced code block."
@@ -2539,7 +2549,6 @@ one relayout when it ends instead of one per step."
             (setq end (point))
             (when carried
               (add-text-properties position end carried))
-            (add-face-text-property position end 'fixed-pitch nil)
             (add-text-properties
              position end
              `(md-render-frozen t
@@ -2585,7 +2594,6 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
                   (setq to (point))
                   (when carried
                     (add-text-properties from to carried))
-                  (add-face-text-property from to 'fixed-pitch nil)
                   (add-text-properties
                    from to
                    `(md-render-frozen t
@@ -2601,7 +2609,7 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
           (set-buffer-modified-p modified))))))
 
 (defun md-mode--refresh-table-widget-layout-after-scale ()
-  "Relayout rendered table widgets after a text-scale change."
+  "Relayout rendered table widgets after a change of font or text scale."
   (md-mode--refresh-table-widget-layout t))
 
 ;;;###autoload
@@ -2783,6 +2791,8 @@ Reset the pending state on every save, including retries after a failure."
   (add-hook 'text-scale-mode-hook
             #'md-mode--truncate-tables-in-buffer nil t)
   (add-hook 'text-scale-mode-hook
+            #'md-mode--refresh-table-widget-layout-after-scale nil t)
+  (add-hook 'buffer-face-mode-hook
             #'md-mode--refresh-table-widget-layout-after-scale nil t)
   (add-hook 'visual-line-mode-hook
             #'md-mode--apply-rendered-wrapping nil t)
