@@ -130,6 +130,13 @@ Each callout kind tints this panel with its own accent color; see
   "Face for level 6 Markdown headings."
   :group 'md-render)
 
+(defface md-render-table
+  '((t))
+  "Face for the text of tables laid out in pixels.
+Tables use the font around them.  Inherit from `fixed-pitch' here to
+keep their text in a fixed-pitch font."
+  :group 'md-render)
+
 (defface md-render-table-header
   '((t :inherit bold))
   "Face for Markdown table header rows."
