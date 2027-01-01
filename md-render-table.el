@@ -37,6 +37,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'md-align)
 (require 'md-render-core)
 (require 'subr-x)
 (require 'textui-layout)
@@ -657,44 +658,28 @@ below the table."
 
 ;;;; Pixel measurement
 
+(defvar md-render--table-in-body-font nil
+  "Non-nil while laying out a table in the font of the text around it.
+The text grid pads with spaces and needs the `fixed-pitch' face.")
+
 (defun md-render--table-measure-string (string window)
   "Return the pixel width of STRING drawn in WINDOW's buffer.
-The string is measured in the `fixed-pitch' face that rendered tables
-use.  Disable line-number display only while measuring.
-The buffer, point and undo history are left untouched."
-  (if (string-empty-p string)
-      0
-    (with-current-buffer (window-buffer window)
-      (let ((probe (copy-sequence string))
-            (display-line-numbers nil))
-        (add-face-text-property 0 (length probe) 'fixed-pitch nil probe)
-        (put-text-property 0 (length probe) 'fontified t probe)
-        (remove-text-properties 0 (length probe)
-                                '(line-prefix nil wrap-prefix nil) probe)
-        (save-excursion
-          (save-restriction
-            (widen)
-            (with-silent-modifications
-              (let ((start (point-max)))
-                (goto-char start)
-                (insert probe)
-                (unwind-protect
-                    (let ((end (point)))
-                      (narrow-to-region start end)
-                      (car (window-text-pixel-size window start end 100000)))
-                  (delete-region start (+ start (length probe))))))))))))
+Measure it in the font of the table layout in progress."
+  (if md-render--table-in-body-font
+      (md-align-pixels string window 'md-render-table t)
+    (md-align-pixels string window 'fixed-pitch)))
 
 (defvar-local md-render--table-char-pixel-cache nil
-  "Pixel width of a space in this buffer, as (FONT-WIDTH . PIXELS).")
+  "Pixel width of a space in this buffer, as (FONT . PIXELS).")
 
 (defun md-render--table-char-pixel-width (window)
   "Return the pixel width of one space in WINDOW."
   (with-current-buffer (window-buffer window)
-    (let ((font-width (window-font-width window)))
-      (if (equal (car md-render--table-char-pixel-cache) font-width)
+    (let ((font (cons (window-font-width window) md-render--table-in-body-font)))
+      (if (equal (car md-render--table-char-pixel-cache) font)
           (cdr md-render--table-char-pixel-cache)
         (let ((pixels (max 1 (md-render--table-measure-string " " window))))
-          (setq md-render--table-char-pixel-cache (cons font-width pixels))
+          (setq md-render--table-char-pixel-cache (cons font pixels))
           pixels)))))
 
 (define-hash-table-test 'md-render--string-properties
@@ -714,6 +699,9 @@ changes or the table grows too large."
   (with-current-buffer (window-buffer window)
     (let ((validity (list (window-font-width window)
                           (face-font 'fixed-pitch)
+                          (face-font 'default)
+                          (face-font 'md-render-table)
+                          (copy-tree face-remapping-alist)
                           measure))
           (cache md-render--table-widget-measure-cache))
       (if (and cache
@@ -731,7 +719,7 @@ changes or the table grows too large."
   "Return the pixel width available to a table WIDTH columns wide.
 Measure in WINDOW; in a real pixel window the budget never exceeds
 the window body."
-  (let ((pixels (md-render--table-measure-string (make-string width ?\s)
+  (let ((pixels (md-render--table-measure-string (make-string width ?0)
                                                  window)))
     (if (and (window-live-p window)
              (> (window-body-width window t) width)
@@ -747,40 +735,12 @@ the window body."
                   'md-render-table-synthetic-spacing t)
     ""))
 
-(defun md-render--grapheme-end (text start)
-  "Return the end of the grapheme cluster of TEXT that begins at START."
-  (let* ((length (length text))
-         (end (1+ start))
-         (regional (lambda (char) (and char (<= #x1F1E6 char #x1F1FF)))))
-    (when (and (< end length)
-               (funcall regional (aref text start))
-               (funcall regional (aref text end)))
-      (setq end (1+ end)))
-    (let ((done nil))
-      (while (and (not done) (< end length))
-        (let ((char (aref text end)))
-          (cond
-           ((eq char #x200D) (setq end (min length (+ end 2))))
-           ((or (zerop (char-width char)) (<= #x1F3FB char #x1F3FF))
-            (setq end (1+ end)))
-           (t (setq done t))))))
-    end))
-
-(defun md-render--grapheme-ends (text start)
-  "Return the ends of the grapheme clusters of TEXT after START."
-  (let ((ends nil)
-        (pos start))
-    (while (< pos (length text))
-      (setq pos (md-render--grapheme-end text pos))
-      (push pos ends))
-    (nreverse ends)))
-
 (defun md-render--table-widget-widest-cluster (text window)
   "Return the pixel width of the widest grapheme cluster of TEXT.
 Measure in WINDOW."
   (let ((widest 1)
         (start 0))
-    (dolist (end (md-render--grapheme-ends text 0))
+    (dolist (end (md-align-grapheme-ends text 0))
       (setq widest (max widest (md-render--table-measure-string
                                 (substring text start end) window))
             start end))
@@ -824,7 +784,7 @@ takes a line of its own."
           (pos 0)
           (lines nil))
       (while (< pos length)
-        (let* ((ends (vconcat (md-render--grapheme-ends text pos)))
+        (let* ((ends (vconcat (md-align-grapheme-ends text pos)))
                (low 0)
                (high (1- (length ends)))
                (fit 0))
@@ -855,7 +815,7 @@ takes a line of its own."
 
 (defun md-render--table-widget-column-widths (table available space window)
   "Return pixel widths for the columns of TABLE within AVAILABLE pixels.
-SPACE is the pixel width of a space, and WINDOW measures cells.
+SPACE is the margin on each side of a cell, and WINDOW measures cells.
 Prefer keeping tokens whole, but split them when their widths cannot fit.
 Only complete graphemes and cell padding impose a hard minimum; when
 even those cannot fit, preserve them rather than truncate the content."
@@ -906,52 +866,77 @@ even those cannot fit, preserve them rather than truncate the content."
                    (textui-layout-shares (- available (apply #'+ minimums))
                                          weights)))))))
 
+(defun md-render--table-widget-round-widths (widths available step)
+  "Round the pixel WIDTHS to multiples of STEP within AVAILABLE pixels.
+STEP is the width of a rule glyph, so that whole glyphs fill the rules
+without gaps.  Round up where there is room and down elsewhere."
+  (let* ((rounded (mapcar (lambda (width) (* step (/ width step))) widths))
+         (room (- available (apply #'+ rounded))))
+    (cl-loop for width in widths
+             for lower in rounded
+             if (and (> width lower) (or (>= room step) (zerop lower)))
+             collect (+ lower step) and do (setq room (- room step))
+             else collect lower)))
+
+(defun md-render--table-widget-boundary (glyphs window)
+  "Return (PIXELS . FUNCTION) for the vertical lines drawn with GLYPHS.
+FUNCTION takes a glyph and returns it padded to PIXELS, the width of the
+widest one in WINDOW."
+  (let* ((widths (mapcar (lambda (glyph)
+                           (cons glyph (md-render--table-measure-string
+                                        (md-render--widget-border glyph) window)))
+                         (delete-dups
+                          (cons (plist-get glyphs :vertical)
+                                (append (plist-get glyphs :top)
+                                        (plist-get glyphs :middle)
+                                        (plist-get glyphs :bottom) nil)))))
+         (pixels (apply #'max (mapcar #'cdr widths))))
+    (cons pixels
+          (lambda (glyph)
+            (md-render--widget-border
+             (concat glyph (md-render--table-widget-spacer
+                            (- pixels (alist-get glyph widths 0 nil #'equal)))))))))
+
+(defun md-render--widget-border (string)
+  "Return STRING as a border in the fixed-pitch font.
+Box drawing needs glyphs of one width, whatever font the cells use."
+  (propertize string 'face '(md-render-table-border fixed-pitch)))
+
 (cl-defun md-render--render-table-widget-source (&key source window width)
   "Return table SOURCE laid out in pixels for WIDTH columns of WINDOW."
   (let* ((table (md-render--parse-table source window))
          (alignments (alist-get :alignments table))
          (rows (alist-get :processed-rows table))
          (glyphs (md-render--table-glyphs))
-         (space (md-render--table-char-pixel-width window))
+         ;; A digit: spaces of proportional fonts are too narrow a margin.
+         (margin (max 1 (md-render--table-measure-string "0" window)))
          (budget (md-render--table-widget-pixel-budget width window))
-         (boundary-glyphs (delete-dups
-                           (append (list (plist-get glyphs :vertical))
-                                   (plist-get glyphs :top)
-                                   (plist-get glyphs :middle)
-                                   (plist-get glyphs :bottom))))
-         (boundary-widths (mapcar (lambda (glyph)
-                                    (cons glyph
-                                          (md-render--table-measure-string
-                                           glyph window)))
-                                  boundary-glyphs))
-         (boundary (apply #'max (mapcar #'cdr boundary-widths)))
-         (columns (length alignments))
-         (available (- budget (* (1+ columns) boundary)))
+         (boundary (md-render--table-widget-boundary glyphs window))
+         (bound (cdr boundary))
+         (available (- budget (* (1+ (length alignments)) (car boundary))))
          (widths (md-render--table-widget-column-widths
-                  table available space window))
-         (bound (lambda (glyph)
-                  (md-render--border
-                   (concat glyph
-                           (md-render--table-widget-spacer
-                            (- boundary
-                               (alist-get glyph boundary-widths
-                                          0 nil #'equal)))))))
+                  table available margin window))
          (horizontal (plist-get glyphs :horizontal))
-         (horizontal-width (max 1 (md-render--table-measure-string
-                                   horizontal window)))
+         (step (max 1 (md-render--table-measure-string
+                       (md-render--widget-border horizontal) window)))
+         (rounded (md-render--table-widget-round-widths
+                   widths (if md-render-table-wrap-columns available
+                            most-positive-fixnum)
+                   step))
+         ;; A column rounded down keeps its text and gives up some margin.
+         (contents (cl-mapcar (lambda (width total)
+                                (min total (max 1 (- (max width total)
+                                                     (* 2 margin)))))
+                              widths rounded))
          (rule (lambda (three)
                  (pcase-let ((`(,left ,join ,right) three))
                    (concat
                     (funcall bound left)
                     (mapconcat
                      (lambda (width)
-                       (md-render--border
-                        (concat (apply #'concat
-                                       (make-list (/ width horizontal-width)
-                                                  horizontal))
-                                (md-render--table-widget-spacer
-                                 (% width horizontal-width)))))
-                     widths (funcall bound join))
+                       (md-render--widget-border
+                        (string-join (make-list (/ width step) horizontal))))
+                     rounded (funcall bound join))
                     (funcall bound right)))))
          (vertical (funcall bound (plist-get glyphs :vertical)))
          (lines (list (funcall rule (plist-get glyphs :top)))))
@@ -959,23 +944,26 @@ even those cannot fit, preserve them rather than truncate the content."
       (if (null (cdr row))
           (push (funcall rule (plist-get glyphs :middle)) lines)
         (dolist (line (md-render--table-widget-row
-                       (cdr row) widths alignments
-                       (md-render--table-row-kind-face (car row) rows)
-                       space window))
+                       :cells (cdr row) :widths rounded :contents contents
+                       :alignments alignments :window window
+                       :face (md-render--table-row-kind-face (car row) rows)))
           (push (concat vertical (string-join line vertical) vertical)
                 lines))))
     (push (funcall rule (plist-get glyphs :bottom)) lines)
     (let ((text (string-join (nreverse lines) "\n")))
-      (add-face-text-property 0 (length text) 'fixed-pitch nil text)
+      (add-face-text-property 0 (length text) 'md-render-table t text)
       text)))
 
-(defun md-render--table-widget-row (cells widths alignments face space window)
+(defun md-render--table-widget-margin (pixels)
+  "Return a space PIXELS wide, or an empty string."
+  (if (> pixels 0) (propertize " " 'display `(space :width (,pixels))) ""))
+
+(cl-defun md-render--table-widget-row
+    (&key cells widths contents alignments face window)
   "Return the physical lines of one widget row as lists of cell strings.
-CELLS are laid out in the pixel WIDTHS with ALIGNMENTS and row FACE.
-SPACE is the pixel width of a space and WINDOW measures the text."
-  (let* ((contents (mapcar (lambda (width) (max 1 (- width (* 2 space))))
-                           widths))
-         (wrapped (cl-mapcar (lambda (cell content)
+CELLS are wrapped to the pixel widths CONTENTS inside columns of pixel
+WIDTHS, with ALIGNMENTS and the row FACE.  WINDOW measures the text."
+  (let* ((wrapped (cl-mapcar (lambda (cell content)
                                (md-render--table-widget-wrap-pixels
                                 cell content window))
                              cells contents))
@@ -984,16 +972,20 @@ SPACE is the pixel width of a space and WINDOW measures the text."
     (dotimes (index height)
       (push
        (cl-mapcar
-        (lambda (cell-lines content alignment)
+        (lambda (cell-lines width content alignment)
           (let* ((text (or (nth index cell-lines) ""))
                  (padding (max 0 (- content (md-render--table-measure-string
                                              text window))))
                  (split (md-render--split-padding padding alignment))
-                 (cell (concat " "
+                 (left (/ (- width content) 2))
+                 ;; Fix the margins in pixels: the space of a bold header
+                 ;; may be wider than that of the rows below.
+                 (cell (concat (md-render--table-widget-margin left)
                                (md-render--table-widget-spacer (car split))
                                text
                                (md-render--table-widget-spacer (cdr split))
-                               " ")))
+                               (md-render--table-widget-margin
+                                (- width content left)))))
             (when face
               (add-face-text-property 0 (length cell) face t cell))
             (if (zerop index)
@@ -1004,11 +996,26 @@ SPACE is the pixel width of a space and WINDOW measures the text."
                        (get-text-property i 'md-render-table-synthetic-spacing
                                           cell))))
               cell)))
-        wrapped contents alignments)
+        wrapped widths contents alignments)
        lines))
     (nreverse lines)))
 
 ;;;; Widget
+
+(defun md-render--table-body-source (source)
+  "Return a copy of table SOURCE without the plain `fixed-pitch' face.
+Editable source shows whole rows in it.  Other faces, such as that of
+inline code, keep whatever font they specify."
+  (let ((copy (copy-sequence source))
+        (position 0))
+    (while (< position (length copy))
+      (let ((end (next-single-property-change position 'face copy (length copy)))
+            (face (get-text-property position 'face copy)))
+        (when (or (eq face 'fixed-pitch) (and (listp face) (memq 'fixed-pitch face)))
+          (put-text-property position end 'face
+                             (remq 'fixed-pitch (ensure-list face)) copy))
+        (setq position end)))
+    copy))
 
 (defun md-render--table-widget-layout (widget width)
   "Lay out table WIDGET for WIDTH columns and return the text.
@@ -1030,13 +1037,16 @@ buffer; other displays get a framed text grid."
                                       (funcall measure string destination)
                                       table)
                            known)))))
-            (md-render--render-table-widget-source
-             :source source :window window :width width)))
+            (let ((md-render--table-in-body-font t))
+              (md-render--render-table-widget-source
+               :source (md-render--table-body-source source) :window window :width width))))
       (let ((md-render-table-max-width-fraction 1.0))
         (cl-letf (((symbol-function 'md-render--display-width)
                    (lambda () width)))
-          (md-render--render-table-source
-           :source source :window window :framed t))))))
+          (let ((text (md-render--render-table-source
+                       :source source :window window :framed t)))
+            (add-face-text-property 0 (length text) 'fixed-pitch nil text)
+            text))))))
 
 (defun md-render--table-widget-attach (widget from to)
   "Record that table WIDGET covers the text from FROM to TO."

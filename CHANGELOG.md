@@ -20,6 +20,13 @@
   a single blank line.
 - Save, auto-save and restore the original Markdown from an unedited rendered
   view instead of rebuilding it from the rendered text.
+- Draw the horizontal lines of tables without gaps before the joints.
+
+### Changed
+
+- Rendered tables use the font around them instead of `fixed-pitch`, and line up
+  in proportional fonts. Customize the new face `md-render-table` to go back.
+  Likewise, only the colors of `markdown-table-face` are reused.
 
 ### Tests
 

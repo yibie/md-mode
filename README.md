@@ -376,17 +376,25 @@ The fallback font will still inherit the default body size, while headings
 scale normally. The same rule applies to Org and `markdown-mode` heading
 faces.
 
-Rendered tables are measured with the `fixed-pitch` face.  If your
-configuration sets only the `default` font (for example Iosevka) and leaves
-`fixed-pitch` on its stock family (Courier on macOS), the two fonts have
-different character widths and table widths are computed from a mismatched
-column count.  md-mode clamps the table to the window's pixel width in that
-case, but setting both faces to the same family avoids the mismatch entirely:
+### Proportional fonts
+
+Rendered tables line up in any font, so a whole note can use a proportional
+one:
 
 ```elisp
-(set-face-attribute 'default nil :family "Iosevka")
-(set-face-attribute 'fixed-pitch nil :family "Iosevka")
+(add-hook 'md-mode-hook #'variable-pitch-mode)
 ```
+
+In graphical frames, each cell is measured as it is drawn. Table borders and
+the Markdown source of a table stay in `fixed-pitch`. Inline code looks the
+same inside and outside tables: its font is that of `md-render-inline-code`.
+To keep all text of rendered tables in a fixed-pitch font:
+
+```elisp
+(set-face-attribute 'md-render-table nil :inherit 'fixed-pitch)
+```
+
+Text terminals have a single cell size and keep counting characters.
 
 Here is a ready-to-copy configuration with the main commands grouped under
 `C-c m`; replace the keys to match your setup:
@@ -437,7 +445,7 @@ Run the complete test suite:
 
 ```sh
 emacs -Q --batch -L . -L /path/to/textui \
-  -l test/md-mode-tests.el \
+  -l test/md-mode-tests.el -l test/md-align-tests.el \
   -f ert-run-tests-batch-and-exit
 ```
 
@@ -450,6 +458,7 @@ The renderer is split by concern and built on TextUI:
 | `md-render-inline.el` | Emphasis, headings, inline code, links |
 | `md-render-block.el` | Rules, callouts, block quotes, source panels, continuation layout |
 | `md-render-media.el` | Images, LaTeX math and diagram previews |
+| `md-align.el` | Measuring text in pixels; independent of Markdown |
 | `md-render-table.el` | Text-grid tables and the TextUI `md-render-table-widget` |
 
 Earlier versions of `md-render.el` were adapted from
