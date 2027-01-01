@@ -235,10 +235,12 @@ Remote images are downloaded into IMAGE-CACHE-DIRECTORY when it is
 non-nil.  Remote images that cannot be displayed become links; other
 unresolvable images stay literal."
   (md-render--rewrite-matches
-   #'md-link-search 0 avoid-ranges
+   #'md-link-search-loosely 0 avoid-ranges
    (lambda ()
-     (when (< (match-beginning 1) (match-end 1))
-       (md-render--style-image-link image-cache-directory)))))
+     (if (< (match-beginning 1) (match-end 1))
+         (md-render--style-image-link image-cache-directory)
+       ;; What looks like a link label may hold the start of an image.
+       (cons 'resume (1+ (match-beginning 0)))))))
 
 (defun md-render--style-image-link (image-cache-directory)
   "Render the current image match, using IMAGE-CACHE-DIRECTORY for downloads."

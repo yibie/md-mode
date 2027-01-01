@@ -255,7 +255,7 @@ one layer per round."
 (defun md-render--style-links (avoid-ranges)
   "Render links outside AVOID-RANGES."
   (md-render--rewrite-matches
-   #'md-link-search 0 avoid-ranges
+   #'md-link-search-loosely 0 avoid-ranges
    (lambda ()
      (let ((start (match-beginning 0)))
        ;; Replacing an inline code span can collapse its old range

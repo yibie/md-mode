@@ -99,6 +99,51 @@
                                   "https://example.invalid/a_(b(c))"
                                 "https://example.invalid/a_(b)")))))))
 
+(ert-deftest md-link-opens-a-lone-parenthesis-in-either-view ()
+  (dolist (rendered '(nil t))
+    (let (opened)
+      (cl-letf (((symbol-function 'browse-url)
+                 (lambda (url &rest _args) (setq opened url))))
+        (with-temp-buffer
+          (md-link-tests--open "https://example.invalid/a(b" rendered)))
+      (should (equal opened "https://example.invalid/a(b")))))
+
+(ert-deftest md-link-renders-titles-wrapped-labels-and-blanks ()
+  (dolist (case '(("[a](b.md \"Title (1)\") z" "a z" "b.md")
+                  ("[a](<b c.md> 'Title') z" "a z" "b c.md")
+                  ("[a](x_(y).md\n(Title)) z" "a z" "x_(y).md")
+                  ("[two\nlines](b.md) z" "two\nlines z" "b.md")
+                  ("[a]( my file.md ) z" "a z" "my file.md")
+                  ("[a](x(y.md) z" "a z" "x(y.md")))
+    (with-temp-buffer
+      (insert (nth 0 case))
+      (md-mode)
+      (md-mode-render)
+      (should (equal (buffer-string) (nth 1 case)))
+      (should (equal (md-render-link-url-at-point (point-min)) (nth 2 case)))
+      (should (equal (substring-no-properties
+                      (md-render-reconstruct (point-min) (point-max)))
+                     (nth 0 case))))))
+
+(ert-deftest md-link-stray-bracket-does-not-hide-later-markup ()
+  (with-temp-buffer
+    (insert "[x\n\n[b](c.md)")
+    (md-mode)
+    (md-mode-render)
+    (should (equal (buffer-string) "[x\n\nb")))
+  (with-temp-buffer
+    (insert "`[x` ![a](no.png)")
+    (md-mode)
+    (cl-letf (((symbol-function 'md-render--displayable-image-p) #'identity)
+              ((symbol-function 'md-render--resolve-image-url)
+               (lambda (url &rest _args) url))
+              ((symbol-function 'md-render--file-image)
+               (lambda (file) (list 'image :file file))))
+      (md-mode-render))
+    (should (equal (buffer-string) "[x a"))
+    (should (equal (get-text-property (1- (point-max)) 'display)
+                   '(image :file "no.png")))))
+
 (ert-deftest md-link-opens-relative-files-and-line-suffixes-in-either-view ()
   (let ((dir (make-temp-file "md-link-tests-" t))
         (auto-mode-alist '(("\\.md\\'" . md-mode))))

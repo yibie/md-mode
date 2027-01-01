@@ -86,12 +86,17 @@
   view instead of rebuilding it from the rendered text.
 - Draw the horizontal lines of tables without gaps before the joints.
 - Draw no link underline across displayed images.
+- Open links with parentheses in the URL, a title, an encoded file name, a
+  heading anchor or a line number.
+- Keep a stray `[` from swallowing the text up to the next link.
 - On Emacs 29, keep the workspace index as it was when a refresh fails halfway.
 - Keep the columns of the property database in place for text wider than its
   character count, and after changing the font or the text scale.
 
 ### Changed
 
+- Links with a scheme that md-mode does not know, such as `tel:`, are no longer
+  passed to `browse-url`. Register the scheme with `md-link-set-type`.
 - In an `md-view`, a bare `this` or `today` after `=` is now the current note or
   date. Quote them to compare with the text.
 - Rendered tables use the font around them instead of `fixed-pitch`, and line up

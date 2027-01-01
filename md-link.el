@@ -72,11 +72,12 @@ links.  Editing an existing link always allows editing its payload as text."
     (when (string-match md-link--scheme-regexp target)
       (downcase (match-string 1 target)))))
 
-(defun md-link--bare-destination-end (limit)
-  "Advance over balanced destination text before LIMIT and return its end.
-Stop before the closing delimiter.  Return nil for an unbalanced or
-whitespace-containing destination."
-  (let ((depth 0))
+(defun md-link--skip-bare-destination (limit)
+  "Move over the bare destination at point, stopping before LIMIT.
+Stop at whitespace or at the parenthesis that closes the link.  Return
+non-nil unless the destination is empty or its parentheses are unbalanced."
+  (let ((start (point))
+        (depth 0))
     (while (and (< (point) limit)
                 (not (memq (char-after) '(?\s ?\t ?\n ?\r)))
                 (not (and (zerop depth) (eq (char-after) ?\)))))
@@ -84,43 +85,82 @@ whitespace-containing destination."
         (?\( (cl-incf depth))
         (?\) (cl-decf depth))
         (?\\ (when (and (< (1+ (point)) limit)
-                       (memq (char-after (1+ (point))) '(?\( ?\) ?\\)))
-              (forward-char 1))))
+                        (memq (char-after (1+ (point))) '(?\( ?\) ?\\)))
+               (forward-char 1))))
       (forward-char 1))
-    (when (and (zerop depth) (< (point) limit) (eq (char-after) ?\)))
-      (point))))
+    (and (zerop depth) (< start (point)))))
 
-(defun md-link-search (limit)
+(defconst md-link--blank-regexp "[ \t]*\n?[ \t]*"
+  "Regexp matching the blanks allowed around a link destination.")
+
+(defconst md-link--title-end-regexp
+  (concat "\\(?:\\(?:[ \t]+\\|[ \t]*\n[ \t]*\\)"
+          "\\(?:\"[^\"]*\"\\|'[^']*'\\|([^()]*)\\)\\)?"
+          md-link--blank-regexp ")")
+  "Regexp matching an optional link title and the closing parenthesis.")
+
+(defun md-link--parse-destination (limit loose)
+  "Parse a well-formed link destination at point, up to LIMIT.
+Return (ANGLE BARE END), where one of ANGLE and BARE is the (START STOP)
+of the destination and the other is nil, or return nil.  LOOSE is as in
+`md-link-search'.  This moves point."
+  (when loose
+    (skip-chars-forward " \t")
+    (when (eq (char-after) ?\n) (forward-char 1))
+    (skip-chars-forward " \t"))
+  (let ((start (point))
+        angle bare)
+    (cond
+     ((looking-at "<\\([^<>\n]+\\)>")
+      (setq angle (list (match-beginning 1) (match-end 1)))
+      (goto-char (match-end 0)))
+     ((md-link--skip-bare-destination limit)
+      (setq bare (list start (point)))))
+    (when (and (or angle bare)
+               (looking-at (if loose md-link--title-end-regexp ")"))
+               (<= (match-end 0) limit))
+      (list angle bare (match-end 0)))))
+
+(defun md-link--parse-plain-destination (limit loose)
+  "Parse the text at point up to the first closing parenthesis before LIMIT.
+This accepts file names with a lone \"(\" and, if LOOSE is non-nil, with
+blanks.  Return a list as `md-link--parse-destination' does."
+  (when (and (looking-at (if loose "[ \t]*\\([^) \t\n][^)\n]*?\\)[ \t]*)"
+                           "\\([^) \t\n]+\\))"))
+             (<= (match-end 0) limit))
+    (list nil (list (match-beginning 1) (match-end 1)) (match-end 0))))
+
+(defun md-link-search (limit &optional loose)
   "Search forward up to LIMIT for inline link or image markup.
 Leave point after the match.  Group 1 is the image marker, or an empty
 match for a link.  Group 2 is the label.  Groups 3 and 4 are the
-angle-bracketed and bare destinations, respectively.  LIMIT may be nil."
+angle-bracketed and bare destinations, respectively.  LIMIT may be nil.
+
+If LOOSE is non-nil, also accept labels that continue on the next line,
+link titles, which no group covers, and destinations with blanks."
   (let ((limit (or limit (point-max)))
+        (regexp (concat "\\(!?\\)\\[\\([^]\n]*"
+                        ;; Further lines of the label, none of them blank.
+                        (and loose "\\(?:\n[ \t]*[^] \t\n][^]\n]*\\)*")
+                        "\\)\\]("))
         found)
-    (while (and (not found)
-                (re-search-forward "\\(!?\\)\\[\\([^]\n]*\\)\\](" limit t))
+    (while (and (not found) (re-search-forward regexp limit t))
       (let ((prefix (match-data t))
             (start (point))
-            (end (min limit (line-end-position)))
-            angle bare)
-        (cond
-         ((eq (char-after) ?<)
-          (when (looking-at "<\\([^<>\n]+\\)>)")
-            (when (<= (match-end 0) end)
-              (setq angle (list (match-beginning 1) (match-end 1))
-                    found (match-end 0)))))
-         ((setq bare (md-link--bare-destination-end end))
-          (when (< start bare)
-            (setq found (1+ bare)))))
-        (if found
-            (progn
-              (set-match-data
-               (append (list (car prefix) found)
-                       (cl-subseq prefix 2 6) (or angle '(nil nil))
-                       (if bare (list start bare) '(nil nil))))
-              (goto-char found))
-          (goto-char start))))
+            (end (if loose limit (min limit (line-end-position)))))
+        (pcase (or (save-excursion (md-link--parse-destination end loose))
+                   (md-link--parse-plain-destination end loose))
+          (`(,angle ,bare ,end)
+           (set-match-data
+            (append (list (car prefix) end) (cl-subseq prefix 2 6)
+                    (or angle '(nil nil)) (or bare '(nil nil))))
+           (setq found end)))
+        (goto-char (or found start))))
     found))
+
+(defun md-link-search-loosely (limit)
+  "Search up to LIMIT as `md-link-search' does for the rendered view."
+  (md-link-search limit t))
 
 (defun md-link-match-target ()
   "Return the destination from the last successful `md-link-search'."
@@ -215,7 +255,7 @@ angle-bracketed and bare destinations, respectively.  LIMIT may be nil."
                (goto-char (point-min))
                (search-forward "\0" nil t)))
         (when (y-or-n-p (format "Open %s externally? "
-                               (file-name-nondirectory file)))
+                                (file-name-nondirectory file)))
           (md-link--system-open
            (concat "file://" (url-hexify-string file url-path-allowed-chars))))
       (when file (find-file file))
