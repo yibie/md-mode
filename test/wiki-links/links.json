@@ -1,0 +1,80 @@
+{
+ "obsidian": "1.16.2",
+ "notes": {
+  "L/Al pha.md": "x\n",
+  "L/Alpha.md": "---\naliases: [别名甲]\n---\n# 小节\n段 ^b1\n",
+  "L/a/Dup.md": "a\n",
+  "L/a/src3.md": "[[Dup]]\n",
+  "L/b/Dup.md": "b\n",
+  "L/b/near.md": "c\n",
+  "L/b/src2.md": "[[Dup]] [[near]]\n",
+  "L/src.md": "---\np1: \"[[Dup]]\"\np2: \"前缀 [[Alpha]] 后缀\"\np3: \"[[Alpha|显示]]\"\np4: [[Alpha]]\np5: \"[[Alpha]], [[Dup]]\"\np6: \"[MD](Alpha.md)\"\np7:\n  - \"[[Ghost]]\"\n  - 纯文本\n---\ncase [[alpha]] ALPHA2 [[ALPHA]]\next [[Alpha.md]] space [[ Alpha ]] two [[Al  pha]]\nalias [[别名甲]]\nhead [[Alpha#小节]] block [[Alpha#^b1]] self [[#小节]] headdisp [[Alpha#小节|x]]\npath [[L/a/Dup]] bpath [[b/Dup]] abs [[/L/b/Dup]] rel [[./Alpha]] up [[../一]]\ndup [[Dup]]\nghost [[Ghost]] [[ghost]] [[新/目录/Ghost2]] [[Ghost#h]]\nembed ![[Alpha]] img ![[pic.png]] base ![[probe/filters.base#q0]]\ncode `[[InCode]]` esc \\[[Esc]] \\[\\[Esc2\\]\\] html <!-- [[InHtml]] --> comment %%[[InObs]]%%\nempty [[]] pipe [[|x]] nested [[a[b]] multi [[a|b|c]] hash [[#]]\nmd [t](Alpha.md) [t](<Al pha.md>) [t](Al%20pha.md) [t](Alpha) [t](missing.md) [t](missing)\nmath $[[InMath]]$ new\nline [[Al\npha]] trailing [[Alpha]]s 中[[中文]]文\n\n| t | u |\n|---|---|\n| [[Alpha\\|表]] | x |\n\n```\n[[InFence]]\n```\n\n    [[Indented]]\n\n# 小节\n",
+  "src4.md": "[[Dup]]\n"
+ },
+ "rows": [
+  {
+   "path": "L/src.md",
+   "file path": "L/src.md",
+   "links": "[[Dup|Dup]] -> L/a/Dup.md\n[[Alpha|显示]] -> L/Alpha.md\n[[Alpha]], [[Dup|Alpha]], [[Dup]] -> ∅\n[[Alpha.md|MD]] -> L/Alpha.md\n[[Ghost|Ghost]] -> ∅\n[[alpha|alpha]] -> L/Alpha.md\n[[ALPHA|ALPHA]] -> L/Alpha.md\n[[Alpha.md|Alpha.md]] -> L/Alpha.md\n[[Alpha|Alpha]] -> L/Alpha.md\n[[Al  pha|Al  pha]] -> ∅\n[[别名甲|别名甲]] -> ∅\n[[Alpha#小节|Alpha > 小节]] -> L/Alpha.md\n[[Alpha#^b1|Alpha > ^b1]] -> L/Alpha.md\n[[#小节|小节]] -> L/src.md\n[[Alpha#小节|x]] -> L/Alpha.md\n[[L/a/Dup|L/a/Dup]] -> L/a/Dup.md\n[[b/Dup|b/Dup]] -> L/b/Dup.md\n[[/L/b/Dup|/L/b/Dup]] -> L/b/Dup.md\n[[./Alpha|./Alpha]] -> L/Alpha.md\n[[../一|../一]] -> 一.md\n[[Dup|Dup]] -> L/a/Dup.md\n[[Ghost|Ghost]] -> ∅\n[[ghost|ghost]] -> ∅\n[[新/目录/Ghost2|新/目录/Ghost2]] -> ∅\n[[Ghost#h|Ghost > h]] -> ∅\n[[InObs|InObs]] -> ∅\n[[|x||x]] -> ∅\n[[a[b|a[b]] -> ∅\n[[a|b|c]] -> ∅\n[[#]] -> L/src.md\n[[Alpha.md|t]] -> L/Alpha.md\n[[Al pha.md|t]] -> L/Al pha.md\n[[Al pha.md|t]] -> L/Al pha.md\n[[Alpha|t]] -> L/Alpha.md\n[[missing.md|t]] -> ∅\n[[missing|t]] -> ∅\n[[Alpha|Alpha]] -> L/Alpha.md\n[[中文|中文]] -> ∅\n[[Alpha|表]] -> L/Alpha.md\n[[Alpha|Alpha]] -> L/Alpha.md\n[[pic.png|pic.png]] -> ∅\n[[probe/filters.base#q0|probe/filters.base > q0]] -> probe/filters.base",
+   "t1": "true",
+   "t2": "false前缀 [[Alpha]] 后缀",
+   "t4": "Alpha",
+   "t5": "true[[Alpha]], [[Dup]]",
+   "t6": "false[MD](Alpha.md)",
+   "t7": "true, false",
+   "eqcase": "false",
+   "eqcase2": "true",
+   "eqstr": "false",
+   "has": "true",
+   "has2": "true"
+  },
+  {
+   "path": "L/b/src2.md",
+   "file path": "L/b/src2.md",
+   "links": "[[Dup|Dup]] -> L/b/Dup.md\n[[near|near]] -> L/b/near.md",
+   "t1": "false",
+   "t2": "false",
+   "t4": null,
+   "t5": "false",
+   "t6": "false",
+   "t7": null,
+   "eqcase": "false",
+   "eqcase2": "true",
+   "eqstr": "false",
+   "has": "false",
+   "has2": "false"
+  },
+  {
+   "path": "L/a/src3.md",
+   "file path": "L/a/src3.md",
+   "links": "[[Dup|Dup]] -> L/a/Dup.md",
+   "t1": "false",
+   "t2": "false",
+   "t4": null,
+   "t5": "false",
+   "t6": "false",
+   "t7": null,
+   "eqcase": "false",
+   "eqcase2": "true",
+   "eqstr": "false",
+   "has": "false",
+   "has2": "false"
+  },
+  {
+   "path": "src4.md",
+   "file path": "src4.md",
+   "links": "[[Dup|Dup]] -> L/a/Dup.md",
+   "t1": "false",
+   "t2": "false",
+   "t4": null,
+   "t5": "false",
+   "t6": "false",
+   "t7": null,
+   "eqcase": "false",
+   "eqcase2": "true",
+   "eqstr": "false",
+   "has": "false",
+   "has2": "false"
+  }
+ ]
+}

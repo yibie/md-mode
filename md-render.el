@@ -44,7 +44,7 @@
 ;;   md-render-block   rules, callouts, quotes, source panels and layout
 ;;   md-render-media   images, math and diagram previews
 ;;   md-render-table   text-grid tables and the TextUI table widget
-;;   md-align          text measured in pixels
+;;   md-align          columns measured in pixels, shared with other views
 
 ;;; Code:
 
@@ -109,6 +109,7 @@ DEFER-TABLES, tables keep their styled source so that a
           (md-render--style-inline-code (alist-get :code-spans context)
                                         source-ranges)
           (md-render--style-links avoid-ranges)
+          (md-render--style-wiki-links avoid-ranges)
           (when render-images
             (md-render--style-images avoid-ranges image-cache-directory)
             (md-render--style-image-paths avoid-ranges))

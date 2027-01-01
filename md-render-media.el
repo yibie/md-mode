@@ -26,7 +26,7 @@
 ;; Everything that turns Markdown into pictures.  Image markup and bare
 ;; image paths display the image in place.  The media renderer, the
 ;; default member of `md-render-render-functions', replaces LaTeX math and
-;; Mermaid, PlantUML and Graphviz fences with placeholders and fills them
+;; Mermaid, PlantUML, Graphviz and Typst fences with placeholders and fills them
 ;; asynchronously from a cache of SVG and PNG files produced by local
 ;; command-line tools.
 
@@ -36,10 +36,13 @@
 (require 'color)
 (require 'md-render-core)
 (require 'md-render-inline)
+(require 'md-syntax)
 (require 'rx)
 (require 'url)
 (require 'url-parse)
 (require 'url-util)
+
+(declare-function md-export-typst-string "md-export" (markdown))
 
 ;;;; Options
 
@@ -87,6 +90,20 @@ Previews need `md-render-graphviz-command'."
 (defcustom md-render-graphviz-command "dot"
   "Executable of Graphviz."
   :type 'string
+  :group 'md-render)
+
+(defcustom md-render-typst-enabled nil
+  "Compile Typst fences automatically in graphical reading views.
+Enable only for trusted documents.  Typst can download packages.
+Use `md-typst-preview' for a single trusted fence instead."
+  :type 'boolean
+  :risky t
+  :group 'md-render)
+
+(defcustom md-render-typst-command "typst"
+  "Typst executable used to preview self-contained snippets."
+  :type 'string
+  :risky t
   :group 'md-render)
 
 (defcustom md-render-cache-directory (locate-user-emacs-file "md-render/")
@@ -231,6 +248,8 @@ unresolvable images stay literal."
        (cond
         ((md-render--displayable-image-p file)
          (let ((new-end (md-render--replace-markup start end placeholder)))
+           ;; The source link face on ALT draws a line across the bitmap.
+           (add-face-text-property start new-end '(:underline nil))
            (add-text-properties
             start new-end
             `(display ,(md-render--file-image file)
@@ -288,6 +307,8 @@ Each value lists the watchers waiting for that file.")
              :languages ("mermaid"))
     (plantuml :label "PlantUML" :input ".puml" :output ".svg"
               :languages ("plantuml" "puml"))
+    (typst :label "Typst" :input ".typ" :output ".svg"
+           :languages ("typst" "typ"))
     (graphviz :label "Graphviz" :input ".dot" :output ".svg"
               :languages ("dot" "graphviz")))
   "Preview backends with their labels, file extensions and languages.")
@@ -310,6 +331,9 @@ Each value lists the watchers waiting for that file.")
    (when (and md-render-plantuml-enabled
               (executable-find md-render-plantuml-command))
      '(plantuml))
+   (when (and md-render-typst-enabled (image-type-available-p 'svg)
+              (executable-find md-render-typst-command))
+     '(typst))
    (when (and md-render-graphviz-enabled
               (executable-find md-render-graphviz-command))
      '(graphviz))))
@@ -350,7 +374,9 @@ The name changes with the source and with the colors the preview uses."
                              (md-render--dark-background-p))))
          (key (prin1-to-string
                (list md-render--media-cache-version backend source
-                     appearance))))
+                     (if (eq backend 'typst)
+                         (cons md-render-typst-command appearance)
+                       appearance)))))
     (expand-file-name (concat (secure-hash 'sha256 key)
                               (md-render--backend-property backend :output))
                       md-render-cache-directory)))
@@ -399,11 +425,27 @@ The name changes with the source and with the colors the preview uses."
     (list (or (executable-find "emacs") "emacs")
           "-Q" "--batch" "--eval" (prin1-to-string form))))
 
+(defun md-render--typst-source (source)
+  "Give Typst SOURCE a transparent, content-sized page in the theme color."
+  (let* ((foreground (md-render--theme-foreground))
+         (hex (if (string-match-p "\\`#[[:xdigit:]]\\{6\\}\\'" foreground)
+                  foreground
+                (when-let* ((rgb (color-name-to-rgb foreground)))
+                  (apply #'color-rgb-to-hex (append rgb '(2)))))))
+    (concat "#set page(width: auto, height: auto, margin: 4pt, fill: none)\n"
+            "#set text(fill: rgb(\""
+            (or hex "#000000")
+            "\"))\n" source)))
+
 (defun md-render--media-command (backend input file)
   "Return (COMMAND . ENVIRONMENT) rendering INPUT to FILE with BACKEND."
   (let ((foreground (md-render--theme-foreground)))
     (pcase backend
       ('math (list (md-render--math-command input file)))
+      ('typst
+       (list (list (or (executable-find md-render-typst-command)
+                       (user-error "Cannot find the Typst executable"))
+                   "compile" "--root" (file-name-directory input) input file)))
       ('mermaid
        (let ((browser (md-render--mermaid-browser)))
          (cons (list (or (executable-find md-render-mermaid-command)
@@ -452,24 +494,29 @@ The name changes with the source and with the colors the preview uses."
 (defun md-render--start-media-process (backend source file)
   "Start rendering SOURCE with BACKEND into FILE in the background."
   (make-directory md-render-cache-directory t)
-  (let* ((input (concat (file-name-sans-extension file)
-                        (md-render--backend-property backend :input)))
+  (let* ((root (when (eq backend 'typst) (make-temp-file "md-typst-" t)))
+         (default-directory (if root (file-name-as-directory root) default-directory))
+         (input (if root (expand-file-name "main.typ" root)
+                  (concat (file-name-sans-extension file)
+                          (md-render--backend-property backend :input))))
          (log (generate-new-buffer (format " *md-render-%s*" backend)))
          (cleanup (lambda ()
                     (when (file-exists-p input)
                       (delete-file input))
+                    (when root (delete-directory root t))
                     (when (buffer-live-p log)
                       (kill-buffer log)))))
-    (let ((coding-system-for-write 'utf-8))
-      (write-region (if (eq backend 'plantuml)
-                        (md-render--plantuml-themed-source source)
-                      source)
-                    nil input nil 'silent))
     (condition-case err
         (pcase-let* ((`(,command . ,environment)
                       (md-render--media-command backend input file))
                      (process-environment
                       (append environment process-environment)))
+          (let ((coding-system-for-write 'utf-8))
+            (write-region (pcase backend
+                            ('plantuml (md-render--plantuml-themed-source source))
+                            ('typst (md-render--typst-source source))
+                            (_ source))
+                          nil input nil 'silent))
           (make-process
            :name (format "md-render-%s-%s" backend
                          (substring (file-name-base file) 0 8))
@@ -580,6 +627,8 @@ end of the placeholder."
                                           md-render-source
                                           md-render-media-file)))
       (put-text-property image-pos (1+ image-pos) 'md-render-media-file file)
+      (when (eq backend 'typst)
+        (put-text-property start placeholder-end 'md-render-typst-body render-source))
       (when math-block
         (put-text-property (1+ start) (+ start 2)
                            'md-render-block-centered t))
@@ -587,17 +636,78 @@ end of the placeholder."
                               (copy-marker image-pos) label)
       placeholder-end)))
 
+(defun md-render-typst-fence-p (node)
+  "Return non-nil for a complete Typst fence NODE from `md-syntax-node-at'."
+  (and (eq (plist-get node :type) 'fence)
+       (plist-get node :closed)
+       (md-render--fenced-media-backend (plist-get node :language) '(typst))))
+
+(defun md-render--typst-at-point ()
+  "Return the exact body of the Typst fence at point, if any."
+  (if (bound-and-true-p md-render-view-mode)
+      (get-text-property (point) 'md-render-typst-body)
+    (let ((node (md-syntax-node-at)))
+      (when (md-render-typst-fence-p node)
+        (save-excursion
+          (save-restriction
+            (widen)
+            (goto-char (plist-get node :begin))
+            (forward-line)
+            (let ((start (point)))
+              (goto-char (1- (plist-get node :end)))
+              (string-remove-suffix
+               "\n" (buffer-substring-no-properties start (pos-bol))))))))))
+
+;;;###autoload
+(defun md-typst-preview ()
+  "Preview the trusted Typst fence or Markdown formula at point.
+Use Pandoc to translate Markdown math; use Typst fences verbatim.
+Run Typst asynchronously on a self-contained snippet.  Its project root
+is a fresh temporary directory.  Imported packages may be downloaded.
+Do not change the note or enable automatic rendering.  Return the buffer."
+  (interactive)
+  (unless (derived-mode-p 'md-mode) (user-error "Not in md-mode"))
+  (let* ((body (md-render--typst-at-point))
+         (formula (unless body (md-render-formula-at-point))))
+    (unless (or body formula)
+      (user-error "Place point in a complete Typst fence or formula"))
+    (unless (executable-find md-render-typst-command)
+      (user-error "Cannot find Typst; check `md-render-typst-command'"))
+    (unless (and (display-graphic-p) (image-type-available-p 'svg))
+      (user-error "Typst preview needs a graphical frame with SVG support"))
+    (when formula
+      (require 'md-export)
+      (setq body (string-trim (md-export-typst-string formula)))
+      (unless (and (string-prefix-p "$" body) (string-suffix-p "$" body))
+        (user-error "Pandoc could not translate this formula to Typst")))
+    (let ((preview (generate-new-buffer (format "*Typst: %s*" (buffer-name))))
+          (program md-render-typst-command)
+          (cache md-render-cache-directory))
+      (with-current-buffer preview
+        (special-mode)
+        (setq-local md-render-typst-command program
+                    md-render-cache-directory cache)
+        (let ((inhibit-read-only t))
+          (md-render--insert-media :start (point) :end (point)
+                                   :source body :render-source body
+                                   :backend 'typst :block-p t :label "Typst"))
+        (goto-char (point-min))
+        (set-buffer-modified-p nil))
+      (display-buffer preview)
+      preview)))
+
 (defun md-render--render-math (start end block-p available)
   "Render the math from START to END, or freeze it when unavailable.
 BLOCK-P selects display math.  AVAILABLE is non-nil when the math
 tools are installed."
-  (if available
-      (let ((source (buffer-substring-no-properties start end)))
-        (md-render--insert-media :start start :end end
-                                 :source source :render-source source
-                                 :backend 'math :block-p block-p
-                                 :label "Math"))
-    (put-text-property start end 'md-render-frozen t)
+  (let ((source (buffer-substring-no-properties start end)))
+    (if available
+        (setq end (md-render--insert-media :start start :end end
+                                           :source source :render-source source
+                                           :backend 'math :block-p block-p
+                                           :label "Math"))
+      (put-text-property start end 'md-render-frozen t))
+    (put-text-property start end 'md-render-formula source)
     end))
 
 ;;;; Math delimiters
@@ -711,16 +821,18 @@ opener still waiting for its closer, or nil."
               (goto-char (md-render--line-end open)))))))))
     (cons (nreverse spans) pending)))
 
-(defun md-render--render-delimited-math (protected available)
+(cl-defun md-render--render-delimited-math
+    (protected available &optional (handler #'md-render--render-math))
   "Render math delimiters outside PROTECTED ranges.
-AVAILABLE is non-nil when the math tools are installed.  Return the
-earliest opener still waiting for its closer, or nil."
+AVAILABLE is non-nil when the math tools are installed.  Call HANDLER
+with start, end, block flag and availability for each formula; it returns
+the new end.  Return the earliest opener still waiting for its closer."
   (pcase-let* ((`(,spans . ,pending)
                 (md-render--scan-single-dollar-math protected))
                (pending (and pending (copy-marker pending))))
     (pcase-dolist (`(,start . ,end) (reverse spans))
       (unless (get-text-property start 'md-render-frozen)
-        (md-render--render-math start end nil available)))
+        (funcall handler start end nil available)))
     (pcase-dolist (`(,opener ,closer ,block-p)
                    '(("\\(" "\\)" nil) ("\\[" "\\]" t) ("$$" "$$" t)))
       (goto-char (point-min))
@@ -733,13 +845,52 @@ earliest opener still waiting for its closer, or nil."
              (range (goto-char (max (point) (cdr range))))
              ((search-forward closer nil t)
               (unless (get-text-property start 'md-render-frozen)
-                (goto-char (md-render--render-math start (point) block-p
-                                                   available))))
+                (goto-char (funcall handler start (point) block-p available))))
              (t
               (when (or (null pending) (< start pending))
                 (setq pending (copy-marker start)))
               (setq done t)))))))
     (and pending (marker-position pending))))
+
+(defun md-render--narrow-to-paragraph ()
+  "Restrict formula lookup to the paragraph between blanks or fences."
+  (let* ((boundary "^[ \t]*\\(?:$\\|```\\)")
+         (start (save-excursion
+                  (beginning-of-line)
+                  (if (re-search-backward boundary nil t)
+                      (line-beginning-position 2)
+                    (point-min))))
+         (end (save-excursion
+                (end-of-line)
+                (if (re-search-forward boundary nil t) (pos-bol) (point-max)))))
+    (narrow-to-region start end)))
+
+(defun md-render--source-formula (pos)
+  "Read the formula containing POS with the ordinary math scanner."
+  (md-render--narrow-to-paragraph)
+  (goto-char (point-min))
+  (when (re-search-forward "\\$\\|\\\\[[(]" nil t)
+    (catch 'formula
+      (md-render--render-delimited-math
+       (md-render-sort-ranges (alist-get :inline-code-ranges (md-render-context)))
+       nil
+       (lambda (from to _block _available)
+         (when (and (<= from pos) (< pos to) (not (md-render--escaped-p from)))
+           (throw 'formula (buffer-substring-no-properties from to)))
+         to))
+      nil)))
+
+(defun md-render-formula-at-point ()
+  "Return the Markdown formula under point, including its delimiters.
+In source, reuse the renderer's scanner on the surrounding paragraph.
+Never start a process, modify the buffer or scan the entire workspace."
+  (if (bound-and-true-p md-render-view-mode)
+      (get-text-property (point) 'md-render-formula)
+    (unless (memq (plist-get (md-syntax-node-at) :type) '(fence front-matter))
+      (save-match-data
+        (save-excursion
+          (save-restriction
+            (md-render--source-formula (point))))))))
 
 ;;;; Fenced media
 

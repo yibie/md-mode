@@ -7,6 +7,10 @@ document outline, and an Org-inspired editing workflow.
 structural editing of Org mode but need their files to remain ordinary
 Markdown.
 
+For a directory of connected notes, see the [local workspace guide](docs/workspace.md).
+Press `C-c /` for the command menu. Notes stay in Markdown files. Workspace
+views build a local, disposable index on demand, not at Emacs startup.
+
 It provides two views of the same buffer:
 
 - **Edit view** keeps the original Markdown as buffer text while font-lock
@@ -42,7 +46,11 @@ window is resized](https://github.com/yibie/md-mode/releases/download/v0.4.1/md-
 - **No required preview toolchain.** The core in-buffer renderer needs no
   Pandoc, browser, or external Markdown processor. Optional local tools add
   previews for LaTeX math, Mermaid, PlantUML, and Graphviz diagrams.
-- **Small and self-contained.** `md-mode` depends only on Emacs 29.1 or newer.
+- **Local workspace.** Follow backlinks and embedded blocks, explore nearby
+  notes or zoom from topics to blocks, and edit properties as a table. The
+  workspace uses the existing Emacs and TextUI installation.
+- **Task planner.** Plan a day on a time grid, compare seven days, or
+  schedule several Markdown checkboxes together without saving their notes.
 
 ## Compared with markdown-mode
 
@@ -84,10 +92,13 @@ Optional Rendered-view integrations:
   Chromium installation.
 - Fenced `plantuml`/`puml` diagrams: the local PlantUML CLI.
 - Fenced `dot`/`graphviz` diagrams: the local Graphviz `dot` executable.
+- Fenced `typst`/`typ` snippets: the local `typst` executable and a graphical
+  Emacs with SVG support. Automatic compilation is off by default.
 
 All integrations render asynchronously and cache generated images under
 `md-render-cache-directory`. Missing tools leave math literal or diagrams as
-normal source blocks. No document content is sent to a remote service.
+normal source blocks. Typst can download imported packages; preview only
+trusted snippets.
 PlantUML runs with its `SANDBOX` security profile, and Graphviz runs in its
 restricted server mode to limit external resource loading.
 
@@ -293,6 +304,8 @@ Local media rendering:
 | `md-render-plantuml-command` | `"plantuml"` | Select the PlantUML executable |
 | `md-render-graphviz-enabled` | `t` | Render Graphviz fenced blocks |
 | `md-render-graphviz-command` | `"dot"` | Select the Graphviz executable |
+| `md-render-typst-enabled` | `nil` | Automatically preview trusted Typst fences in Rendered view |
+| `md-render-typst-command` | `"typst"` | Select the Typst executable |
 | `md-render-cache-directory` | `(locate-user-emacs-file "md-render/")` | Store generated preview files |
 
 Advanced renderer integration:
@@ -378,17 +391,19 @@ faces.
 
 ### Proportional fonts
 
-Rendered tables line up in any font, so a whole note can use a proportional
-one:
+Rendered tables, `md-view` blocks and the property database line up in any
+font, so a whole note can use a proportional one:
 
 ```elisp
 (add-hook 'md-mode-hook #'variable-pitch-mode)
+(add-hook 'md-database-mode-hook #'variable-pitch-mode)
 ```
 
-In graphical frames, each cell is measured as it is drawn. Table borders and
-the Markdown source of a table stay in `fixed-pitch`. Inline code looks the
-same inside and outside tables: its font is that of `md-render-inline-code`.
-To keep all text of rendered tables in a fixed-pitch font:
+In graphical frames, each cell is measured as it is drawn and the next one
+starts at a fixed position. Table borders and the Markdown source of a table
+stay in `fixed-pitch`. Inline code looks the same inside and outside tables:
+its font is that of `md-render-inline-code`. To keep all text of rendered
+tables in a fixed-pitch font:
 
 ```elisp
 (set-face-attribute 'md-render-table nil :inherit 'fixed-pitch)
@@ -415,14 +430,78 @@ Here is a ready-to-copy configuration with the main commands grouped under
   (md-mode-toc-width 30))
 ```
 
+## Object actions without new shortcuts
+
+Run `M-x md-act` or choose **Object / Actions at point** in
+`md-notes-command-menu`. The choices come from the objects at point, not
+the last key pressed. For example:
+
+- On a hierarchical tag in a checkbox, find the full tag path and its
+  descendants, toggle the task, or act on the note.
+- On a formula, preview it with Typst. On a Typst fence, preview just
+  that fence. On the note, choose **Export Typst source** or **Export PDF
+  via Typst**.
+- On an occupied timeline cell, visit or edit the **task**, copy the **time
+  slot**, or open the **day**. Select **Toggle mark** on another task first
+  to schedule that marked task in the slot or on the day. This changes its
+  draft, not the task under the cursor. An empty slot has no task actions.
+- Links, headings, tables, embedded blocks, saved views, database results
+  and Kanban cards have their own choices.
+
+For [Embark](https://github.com/oantolin/embark), enable `M-x md-embark-mode`.
+Use `embark-act` to cycle targets and the selected target's default action
+to choose its commands. `embark-dwim` goes straight to the first object's
+menu. Existing per-type defaults win. No keys are installed or remapped.
+The approach follows [org-other-agenda](https://github.com/yibie/org-other-agenda):
+a single cell can expose `md-task`, `md-slot` and `md-day` independently.
+Extend either menu with `md-action-extra-commands`, for example:
+
+```elisp
+(with-eval-after-load 'md-mode
+  (setq md-action-extra-commands '((md-note count-words)))
+  (md-embark-mode 1))  ; Optional; requires Embark on the load path.
+```
+
+## Typst snippets and export
+
+```typst
+#align(center)[A familiar identity]
+$ a^2 + b^2 = c^2 $
+```
+
+Place point in a complete backtick fence labeled `typst` or `typ` and
+choose **Preview this fence** via `md-act` or use `M-x md-typst-preview`.
+In either view this compiles only that snippet into an asynchronous SVG
+preview in a separate buffer. The compiler uses a fresh temporary project
+root, not the note directory. Use self-contained, single-page snippets.
+For trusted notes only, set `md-render-typst-enabled` to `t` to preview
+all matching fences in Rendered view.
+
+On a Markdown formula such as `$x^2$` or `$$\frac{1}{x}$$`, choose
+**Preview with Typst**. This translates the selected formula through
+Pandoc, then previews the result with Typst. It does not change the default
+LaTeX renderer. Use a `typst` fence for native Typst syntax.
+
+`M-x md-export-typst` uses Pandoc's Typst writer (`--sandbox`) on the entire
+current Markdown source, including unsaved edits, in either view. The result
+is an editable buffer you can save as `.typ`. Block ID comments are omitted;
+fenced examples remain code, not executable Typst.
+
+`M-x md-export-typst-pdf` compiles that conversion with the local Typst
+CLI. Pick a new local `.pdf` name. Existing files are not overwritten.
+The compiler runs in an empty project, so images and other assets next to
+the note are not available. For notes with external assets, save the
+`.typ` source and compile it in the intended project. Neither command
+modifies the Markdown note.
+
 ## Current scope
 
 `md-mode` is an early-stage, focused package rather than a drop-in replacement
 for every `markdown-mode` workflow. It currently targets common Markdown and
 GitHub-style authoring and associates itself with `.md` files.
 
-Browser preview, HTML export, wiki links, footnotes, and the broader dialect
-coverage of `markdown-mode` are outside its present scope.
+Browser preview, HTML export, footnotes, and the broader dialect coverage of
+`markdown-mode` are outside its present scope.
 
 Fenced code receives a block face in Edit view. Language-specific syntax
 highlighting remains a Rendered-view feature.
@@ -439,17 +518,283 @@ The TOC, Imenu, and structural commands index ATX headings (`#` through
 `######`) in the current buffer only. Setext headings and project-wide indexes
 are not included.
 
+## Local note workspace
+
+Set `md-block-directory` to a local collection of `.md` files. Start with the
+[disposable example](docs/workspace.md#try-it-without-your-notes).
+
+| Key | Action |
+|---|---|
+| `C-c /` | Find a block, editing or navigation command |
+| `C-c b n` / `C-c b f` | New draft / switch note |
+| `C-c b /` / `C-c b a` | Search text / incoming and outgoing references |
+| `M-x md-wiki-uncreated` | List `[[names]]` without a note and [create them together](docs/workspace.md#wiki-links-and-names-not-created-yet) |
+| `C-c b G` | Explore the current note's graph, one to three hops |
+| `M-x md-notes-global-graph` | Browse topics, notes and blocks across the workspace |
+| `M-x md-notes-block-graph` | Map block references and embeds within and across files |
+| `M-x md-graph-focus-block` | Explore one source block's incoming and outgoing links |
+| `C-c b p` / `C-c b P` | Inspect note or block properties / set one note field |
+| `C-c b d` / `C-c b D` | Browse notes / query effective properties by object scope |
+| `C-c b #` | Browse a tag path and its descendants |
+| `C-c b t p` / `C-c b t s` / `C-c b t d` | Set priority / planned day / deadline on the task at point |
+| `C-c b T` / `C-c b A` / `C-c b C` | TODO list / agenda / month calendar |
+| `C-c b A 1` / `C-c b A 2` | Daily timeline / seven-day planner with TextUI |
+| `C-c b K` | Open a Kanban board grouped by a note property |
+| `C-c b V` | Insert a saved database view on an empty source line |
+| `C-c b s` / `C-c b S` | Edit an embedded block / undo its last applied edit |
+
+Try [typed properties and tasks](docs/properties.md) in a disposable note:
+
+```markdown
+## Reading
+project:: Winter
+
+- [ ] Review the introduction #writing/book/review
+  scheduled:: 2026-12-30
+  time:: 09:00-11:30
+  effort:: 150m
+  deadline:: 2027-01-03
+  priority:: A
+```
+
+Both views show the task's priority and dates beside its title. Click a
+label to edit it. In source, type `/` at the end of a task title and press
+`TAB` to add a field. `C-c b v` reveals the underlying lines. Past deadlines
+turn red on unfinished tasks. See [inline task controls](docs/properties.md#inline-task-controls).
+
+In a workspace, `#writing/book/review` appears as `#review`. The full path
+stays in Markdown and in copies. Move into a tag in source to expand it,
+or press `C-c b v` to see all paths. Click a tag or press `C-c C-o` on it
+to browse matches. Type `#` and press `TAB` when paths are offered.
+Filtering by `#writing` includes the review task but not its untagged
+neighbors. See [nested tags](docs/properties.md#nested-tags).
+
+With `textui-planner.el` on the load path, open `M-x md-task-today` or
+`M-x md-task-week`. In the agenda use `4` for unscheduled tasks. Mark one
+with `m`, press `1`, move to an empty slot and press `s`. The change stays
+in the source draft. A deadline never stretches the task across several
+days: use an explicit `end::` for that. See the
+[planner keys and date rules](docs/properties.md#task-planner).
+
+For the full panel, press `C-c b p` on the task. Use `TAB` to select a field, `RET` to edit,
+`b` for the block at point and `N` for note front matter. In source, use
+`::` and `M-TAB` on a continuation line after preparing completions.
+Type declarations, defaults, relationships and opt-in inheritance do not
+require putting an ID on every block. Edits stay in the draft until saved.
+
+The table, graph and reference lists share an index. With Emacs SQLite
+support, saved metadata is cached locally; unsaved edits stay in memory.
+The first interactive scan runs in a separate batch Emacs. To keep even
+saved metadata in memory, set `md-store-backend` to `memory` before use.
+In the table, press `F` repeatedly to combine exact, numeric and tag
+conditions. Use `u` to remove the last condition, `c` to clear all, and
+`[` / `]` to page through globally sorted results. Use `g` after external
+changes. The first build runs on demand, not on startup or while typing.
+No external database service or additional package is needed.
+
+The [graph views](docs/workspace.md#relationship-graph) use a concept map
+in graphical Emacs. Click a concept to explore it, or drag it to rearrange
+the page without editing a note. A link such as `uses:: [Rain](rain.md)`
+can label the arrow **uses**. Choose **Reset layout** via `M-x md-act`
+or the optional Embark integration to restore the automatic placement.
+The local graph starts one hop away. Choose **Hops** or **Filter** to
+explore further or narrow the links. The global graph starts with tag
+groups, including **Untagged**. Choose **All notes** to browse without
+tags. The views page through the index instead of drawing the whole
+workspace. After an update, the first use may rebuild the saved metadata.
+
+Choose **Block graph** in `M-x md-act` to see individual blocks rather
+than files. Two paragraphs in the same note can link to different blocks
+in another note. Click a node to open its source. Choose **Focus block**
+on a source paragraph or graph entry to follow just its connections.
+Browsing never writes IDs. Only an explicit block link or embed creates
+an edge here; ordinary file links stay in the note graph.
+
+For a [grouped summary](docs/workspace.md#groups-and-statistics), press
+`G` to group by a property such as `status`, then `A` to summarize a
+numeric property such as `rating`. Counts, sum, average, minimum and maximum
+cover **all filtered notes**, including drafts, before paging. Press
+`RET` on a group to inspect its notes and `b` to return.
+
+Press `K` in the table to open the [Kanban view](docs/workspace.md#kanban)
+with its current rules. Select with arrows, `RET` to visit, `m` to move
+a note and `U` to undo the latest move. Moves edit unsaved Markdown drafts.
+This optional view needs a TextUI checkout with `textui-tiles.el`.
+
+Press `C` to choose columns in order, `V` to save the current rules as a
+[named view](docs/workspace.md#named-views), and `v` to switch views.
+From a note, `C-u C-c b d` opens a saved view directly. Views store rules
+and literal filter values, not result rows, in private local JSON files
+separate from the rebuildable index.
+
+To [embed a live table in a note](docs/workspace.md#embedded-database-views),
+save a view as `Reading`, then use `C-c b V` or write:
+
+````markdown
+```md-view
+view: Reading
+limit: 5
+```
+````
+
+Press `C-c C-v` to read the results. Click a row or use `o` to visit it,
+`e` to edit a source field, `RET` to open the full view, and `r` to refresh.
+Only the fence is saved in the host; edits target the chosen draft.
+You can also declare filters, columns, sorting, a list, grouped statistics
+cards or a board directly in the note. A page can fill itself: with
+`where: author = this`, the page of an author lists every book that links to it.
+See [conditions](docs/workspace.md#conditions) and
+[formulas](docs/workspace.md#formulas) for dates, text, `if`, groups and totals.
+
+The [workspace guide](docs/workspace.md) covers shortcuts, supported front
+matter, conflict checks, unsaved edits and navigation in narrow windows.
+See the [index measurements](docs/workspace.md#performance-and-limits) for workloads and limits.
+
+## Whiteboard references (optional)
+
+The graph explores links in Markdown. An excali board is a separate drawing.
+Drawing, labeling, moving or deleting an arrow never edits a note. Deleting
+a card does not delete its source. Only an explicit, confirmed **knowledge
+relation** action writes a Markdown property.
+
+For the optional bridge, use graphical Emacs 31 or later on macOS, or
+Emacs 32 with Canvas elsewhere, a built excali-mode providing `excali-board-set-provider`, both packages on
+`load-path`, and a local `md-block-directory`. The graph and editor work
+without excali-mode. No new key bindings are installed.
+
+1. On a note or a block with a persistent ID in the graph, use `M-x md-act`
+   and choose **Send to board**. You can also use `md-embark-mode` with
+   your own Embark binding, or `M-x md-graph-send-to-board` directly.
+   On the diagram, choose one visible node. Pick **[Scratch board]** for
+   an unsaved board, a live board, or **[Open board...]**. Each invocation
+   places one card without moving existing cards.
+2. From a note, `md-board-add-note` needs no ID. From source,
+   `md-board-add-block` asks before adding a missing ID to the draft.
+   Save that note separately. The graph never assigns IDs.
+3. Double-click a card to visit its current source. Use `md-act` to add
+   another note, fit the board, or connect two selected cards manually.
+   Save the drawing with `excali-board-save`. Reopen with `md-board-open`,
+   or enable `md-board-mode` on an existing excali board.
+
+Cards store a workspace fingerprint and relative note path or block ID.
+The drawing can reveal filenames and manually drawn connections. Previews
+include live drafts but are not stored in the drawing or its undo history.
+A screenshot or image export can still show visible text. Existing Org
+cards retain their own cache behavior.
+
+Moving a uniquely marked block in the workspace preserves its reference.
+Missing files, duplicate IDs, a renamed note or a different workspace can
+leave cards unavailable. There is no title-based fallback. Use
+`md-board-refresh` after external changes. Disabling `md-board-mode`
+detaches previews without deleting references. Redraw uses cached data;
+draft edits schedule a batched idle refresh.
+
+### Write a relationship from the board
+
+1. Connect two different Markdown reference cards using **Draw board
+   connection** or a single-headed arrow bound at both ends. The arrowhead
+   points at the target. The two-card command uses stacking order, not click
+   order. Select the arrow and use **Reverse plain arrow** to flip it first
+   if necessary.
+2. On the arrow or its label, choose **Create knowledge relation** via
+   `M-x md-act` or Embark. Enter a property name, e.g. `浇灌`. A suitable
+   label is the default. Review the direction, files and exact field changes
+   before confirming. This needs excali-mode with `excali-board-connection`.
+3. The source **draft** now has a property. Double-click its card to visit
+   it. Save Markdown and the drawing separately. Refresh any open graph
+   or database view to see the new link. No extra key bindings are required.
+
+For a block named 滴灌系统 pointing to a marked block named 香草菜园 the
+source looks like this:
+
+```markdown
+滴灌系统 <!-- md-block:mb-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->
+浇灌:: [香草菜园](md-block:mb-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+```
+
+A note source uses one double-quoted field in simple front matter instead.
+A note target uses a relative Markdown path. Only block-to-block links
+appear in the block graph. The [workspace guide](docs/workspace.md#board-relationships)
+explains indexing, conflicts and undo.
+
+On a linked arrow, **Rename relation** changes the field name, **Reverse
+relation** moves the field to the other owner and **Remove relation from
+Markdown** removes the field but keeps a plain arrow. **Detach arrow only**
+forgets the association without editing Markdown. Use **Undo last relation
+edit** before saving or making other edits. Ordinary board undo affects
+the drawing only.
+
+## Experimental source block links
+
+Directory-scoped block identities, exact backlinks and keyboard same-note or
+cross-note moves are available behind the `C-c b` prefix. They are disabled
+until `md-block-directory` is explicitly configured. Cross-note moves preview
+and pre-save whole drafts, then use target-first writes with private recovery
+records and dedicated two-note undo. They do not provide a two-file atomic
+filesystem commit.
+
+In either view, press `C-c b B` to turn on [visual backlinks](docs/block-links.md#visual-backlinks)
+for this note. A count such as `↩ 3` appears on the first line of each
+referenced block. Click the count to see the referring lines, then click one
+to visit it. From the keyboard, use `C-c b e` to expand or collapse, `C-c b o`
+to jump, and `C-c b g` to refresh. The counts are display-only. A local
+background Emacs checks notes on demand and after saves, not as you type
+or scroll. The existing `C-c b b` lookup still works without this mode.
+
+To [embed a block](docs/block-links.md#embedded-blocks), put point on an
+empty paragraph and use `C-c b E`. Enable `C-c b B` and switch to rendered
+view with `C-c C-v`. Click the excerpt or press RET to visit its source.
+Only a link and an embed marker are stored, never a copy of the block.
+
+Block identity comments are hidden in both views. In source, simple block
+links show just their clickable labels. Move point inside a link to reveal
+its Markdown and outside to fold it again. Press `C-c b v`
+(`md-block-toggle-ids`) to toggle comments and source link addresses together,
+or set `md-block-hide-ids` to nil to show them by default. Copying a complete
+source link keeps its address. Copying a block omits its identity comment.
+Typing at the end of a line keeps the identity working. When comments are
+visible, cutting and pasting treat them as ordinary text and can break or duplicate
+an ID. `M-q` is the ordinary Emacs command and can break an ID in either state.
+
+For text with a fixed line width, `M-x md-export-hard-wrap` shows a separate
+copy with plain paragraphs broken at a column and without identity comments.
+The note itself does not change. See
+[Hard-wrapped copy](docs/block-links.md#hard-wrapped-copy).
+
+Start with the [isolated trial and safety limits](docs/block-links.md), not
+with a real note collection. Loading the package does not scan or mark notes.
+
 ## Development
 
-Run the complete test suite:
+Run the complete test suite with a TextUI checkout containing
+`textui-tiles.el` and `textui-planner.el`:
 
 ```sh
-emacs -Q --batch -L . -L /path/to/textui \
+emacs -Q --batch -L . -L test -L /path/to/textui \
   -l test/md-mode-tests.el -l test/md-align-tests.el \
+  -l test/md-syntax-tests.el \
+  -l test/md-block-tests.el -l test/md-block-regression-tests.el \
+  -l test/md-block-id-tests.el -l test/md-export-tests.el \
+  -l test/md-backlinks-tests.el -l test/md-embed-tests.el \
+  -l test/md-workspace-tests.el -l test/md-store-tests.el \
+  -l test/md-store-sqlite-tests.el -l test/md-store-hybrid-tests.el \
+  -l test/md-database-views-tests.el -l test/md-database-groups-tests.el \
+  -l test/md-kanban-tests.el -l test/md-view-tests.el \
+  -l test/md-wiki-tests.el -l test/md-view-links-tests.el \
+  -l test/md-view-expr-tests.el \
+  -l test/md-property-tests.el -l test/md-task-inline-tests.el \
+  -l test/md-task-planner-tests.el -l test/md-tag-tests.el \
+  -l test/md-board-tests.el \
+  -l test/md-actions-tests.el -l test/md-graph-tests.el \
+  -l test/md-graph-network-tests.el \
   -f ert-run-tests-batch-and-exit
 ```
 
-The renderer is split by concern and built on TextUI:
+To exercise board integration, add a built excali-mode directory with
+`-L /path/to/excali-mode` on Emacs 31 or later. The native board tests use separate
+batch processes so that Org dependencies stay isolated. The optional tests
+also exercise Embark, Typst and Pandoc when available. The renderer is
+split by concern and built on TextUI:
 
 | File | Owns |
 | --- | --- |
@@ -458,7 +803,7 @@ The renderer is split by concern and built on TextUI:
 | `md-render-inline.el` | Emphasis, headings, inline code, links |
 | `md-render-block.el` | Rules, callouts, block quotes, source panels, continuation layout |
 | `md-render-media.el` | Images, LaTeX math and diagram previews |
-| `md-align.el` | Measuring text in pixels; independent of Markdown |
+| `md-align.el` | Measuring, cutting and aligning text in pixels; independent of Markdown |
 | `md-render-table.el` | Text-grid tables and the TextUI `md-render-table-widget` |
 
 Earlier versions of `md-render.el` were adapted from

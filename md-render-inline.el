@@ -32,6 +32,7 @@
 
 (require 'cl-lib)
 (require 'md-render-core)
+(require 'md-syntax)
 (require 'rx)
 
 ;;;; Replacing markup
@@ -262,7 +263,10 @@ with a leading `!', whose label may be empty."
    (md-render--link-markup-regexp) 0 avoid-ranges
    (lambda ()
      (let ((start (match-beginning 0)))
-       (unless (eq (char-before start) ?!)
+       ;; Replacing an inline code span can collapse its old range
+       ;; markers.  Its literal contents must not become link targets.
+       (unless (or (eq (char-before start) ?!)
+                   (get-text-property start 'md-render-frozen))
          (let* ((url (md-render--link-markup-url))
                 (end (md-render--replace-markup
                       start (match-end 0) (match-string 1))))
@@ -274,6 +278,43 @@ with a leading `!', whose label may be empty."
                      md-render-url ,url))
            end))))))
 
+(defun md-render-wiki-face (content)
+  "Return the face for the wiki link CONTENT.
+Only the last index snapshot can tell whether its name exists."
+  (let ((file (or buffer-file-name
+                  (and (stringp md-render-wiki-links) md-render-wiki-links))))
+    (if (and file (fboundp 'md-store-wiki-status)
+             (eq 'uncreated (save-match-data (md-store-wiki-status content file))))
+        'md-render-link-uncreated
+      'md-render-link)))
+
+(defun md-render--style-wiki-links (avoid-ranges)
+  "Render wiki links outside AVOID-RANGES as their labels.
+Their URL is the original markup.  An uncreated name looks different."
+  (when md-render-wiki-links
+    (md-render--rewrite-matches
+     (concat "!?" md-syntax-wiki-regexp) 0 avoid-ranges
+     (lambda ()
+       (let* ((start (match-beginning 0))
+              (content (match-string-no-properties 1))
+              (label (md-syntax-wiki-label content)))
+         (unless (or (string-empty-p label)
+                     (get-text-property start 'md-render-frozen)
+                     (save-match-data
+                       (save-excursion
+                         (goto-char start)
+                         (cl-oddp (- (skip-chars-backward "\\\\" (pos-bol)))))))
+           (let ((end (md-render--replace-markup start (match-end 0) label))
+                 (url (concat "[[" content "]]")))
+             (add-face-text-property
+              start end (md-render-wiki-face content))
+             (add-text-properties
+              start end
+              `(keymap ,(md-render--link-map url)
+                       mouse-face highlight
+                       md-render-url ,url))
+             end)))))))
+
 (defun md-render--link-map (url)
   "Return a keymap that opens URL."
   (md-render--action-map
@@ -284,6 +325,12 @@ with a leading `!', whose label may be empty."
 (defun md-render-link-url-at-point (&optional pos)
   "Return the URL of the rendered link at POS, or at point."
   (get-text-property (or pos (point)) 'md-render-url))
+
+(defun md-render-open-link-at-point ()
+  "Open the rendered link at point using the same rules as a click."
+  (interactive)
+  (md-render--open-link (or (md-render-link-url-at-point)
+                            (user-error "No rendered link at point"))))
 
 ;;;; Opening links
 
@@ -346,10 +393,19 @@ visited, at the linked line when URL names one."
          (forward-line (1- line))))
      t)))
 
+(declare-function md-block-open-link "md-block" (target))
+(declare-function md-store-wiki-status "md-store" (content &optional file))
+(declare-function md-wiki-open "md-wiki" (content))
+
 (defun md-render--open-link (url)
   "Open URL inside Emacs when it is local, else with `browse-url'."
-  (unless (md-render--open-local-link url)
-    (browse-url url)))
+  (cond
+   ((string-prefix-p "md-block:" url t)
+    (require 'md-block)
+    (md-block-open-link url))
+   ((and (string-prefix-p "[[" url) (string-suffix-p "]]" url))
+    (md-wiki-open (substring url 2 -2)))
+   ((not (md-render--open-local-link url)) (browse-url url))))
 
 (provide 'md-render-inline)
 ;;; md-render-inline.el ends here
