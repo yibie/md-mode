@@ -56,6 +56,18 @@
   "Face for struck-through Markdown text."
   :group 'md-render)
 
+(defface md-render-highlight
+  '((((class color) (min-colors 88) (background light)) :background "#fff3a3")
+    (((class color) (min-colors 88) (background dark)) :background "#5c5000")
+    (t :inherit highlight))
+  "Face for highlighted Markdown text."
+  :group 'md-render)
+
+(defface md-render-footnote
+  '((t :inherit md-render-link :height 0.85))
+  "Face for footnote marks and inline footnotes."
+  :group 'md-render)
+
 (defface md-render-inline-code
   '((t :inherit org-code))
   "Face for inline Markdown code."
@@ -72,9 +84,10 @@
   :group 'md-render)
 
 (defvar md-render-wiki-links nil
-  "Non-nil to render wiki links, bound by `md-mode' around rendering.
-A string names the source file while the buffer itself visits none.
-Other text rendered by this library may use double brackets literally.")
+  "Non-nil to render note syntax, bound by `md-mode' around rendering.
+This is wiki links, highlights, comments and footnotes.  A string names
+the source file while the buffer itself visits none.  Other text rendered
+by this library may use these characters literally.")
 
 (defface md-render-blockquote
   '((t :inherit font-lock-comment-face))
@@ -237,7 +250,8 @@ its \"-mode\" suffix."
   '(face font-lock-face display wrap-prefix md-render-wrap-prefix
          md-render-line-context md-link-heading md-render-frozen
          md-render-table-source
-         md-render-source md-render-typst-body md-render-formula rear-nonsticky)
+         md-render-source md-render-typst-body md-render-formula invisible
+         rear-nonsticky)
   "Text properties that the renderer computes and never carries over.")
 
 (defun md-render--carry-properties (pos)
@@ -522,6 +536,93 @@ range per code span body."
                     (let ((body (alist-get :body span)))
                       (cons (alist-get :start body) (alist-get :end body))))
                   spans)))))
+
+;;;; Comments
+
+(defun md-render-code-ranges (context)
+  "Return the ranges of fenced and inline code in CONTEXT, sorted."
+  (md-render-sort-ranges
+   (md-render--block-ranges (alist-get :source-blocks context))
+   (alist-get :inline-code-ranges context)))
+
+(defun md-render--comment-end (limit code)
+  "Move past the next `%%' before LIMIT that is outside the CODE ranges.
+Return non-nil if there is one."
+  (let (found range)
+    (while (and (not found) (search-forward "%%" limit t))
+      (if (setq range (md-render-in-avoid-range-p (- (point) 2) (point) code))
+          (goto-char (max (point) (cdr range)))
+        (setq found t)))
+    found))
+
+(defun md-render-comment-ranges (context)
+  "Return the (START . END) ranges of `%%' comments, in order.
+CONTEXT is that of `md-render-context'.  Marks in its code do not count.
+A comment that starts a line may have several paragraphs, and takes whole
+lines if nothing else is on them.  Others end within their paragraph."
+  (let ((code (md-render-code-ranges context))
+        ranges)
+    (save-excursion
+      (goto-char (max (point-min) (or (md-render-front-matter-end) 1)))
+      (while (re-search-forward "%%+" nil t)
+        (let* ((start (match-beginning 0))
+               (after (match-end 0))
+               (range (md-render-in-avoid-range-p start after code))
+               (bol (pos-bol))
+               (own-line (string-blank-p (buffer-substring bol start))))
+          (cond
+           (range (goto-char (max after (cdr range))))
+           ;; This also skips a percentage such as "5%%" and "\\%%".
+           ((and (= (- after start) 2)
+                 (or own-line
+                     (not (string-match-p "[\\0-9]"
+                                          (string (char-before start)))))
+                 (md-render--comment-end
+                  (if own-line
+                      (point-max)
+                    (save-excursion
+                      (if (re-search-forward "\n[ \t]*\n" nil t)
+                          (match-beginning 0)
+                        (point-max))))
+                  code))
+            (when (and own-line (looking-at "[ \t]*\\(?:\n\\|\\'\\)"))
+              (setq start bol)
+              (goto-char (match-end 0)))
+            (push (cons start (point)) ranges))))))
+    (nreverse ranges)))
+
+(defun md-render--hide-comments (context)
+  "Hide the comments of the buffer and return CONTEXT without their code.
+The result also has their marker ranges as `:comments'.  Their text stays
+in place, so nothing is needed to restore the source."
+  (if-let* ((ranges (and md-render-wiki-links
+                         (md-render-comment-ranges context))))
+      (cl-flet ((outside-p (start)
+                  (not (cl-some (lambda (range)
+                                  (and (<= (car range) start)
+                                       (< start (cdr range))))
+                                ranges))))
+        (pcase-dolist (`(,start . ,end) ranges)
+          (add-text-properties start end
+                               '(invisible t md-render-frozen t
+                                           rear-nonsticky
+                                           (invisible md-render-frozen))))
+        `((:comments . ,(cl-loop for (start . end) in ranges
+                                 collect (md-render--marker-range start end)))
+          (:source-blocks
+           . ,(cl-remove-if-not
+               (lambda (block)
+                 (outside-p (alist-get :start (alist-get :block block))))
+               (alist-get :source-blocks context)))
+          (:code-spans
+           . ,(cl-remove-if-not
+               (lambda (span)
+                 (outside-p (alist-get :start (alist-get :markup span))))
+               (alist-get :code-spans context)))
+          (:inline-code-ranges
+           . ,(cl-remove-if-not (lambda (range) (outside-p (car range)))
+                                (alist-get :inline-code-ranges context)))))
+    context))
 
 ;;;; Streaming watermark
 

@@ -157,6 +157,15 @@ Each row has `:start', `:end', `:num' and `:separator'."
         (forward-line 1)))
     (nreverse rows)))
 
+(defun md-render--table-cell-text (start end)
+  "Return the trimmed text from START to END without hidden comments."
+  (string-trim
+   (cl-loop for pos = start then next
+            while (< pos end)
+            for next = (next-single-property-change pos 'invisible nil end)
+            unless (eq (get-text-property pos 'invisible) t)
+            concat (buffer-substring pos next))))
+
 (defun md-render--table-row-cells (start end)
   "Return the trimmed cells of the table row between START and END.
 Escaped and frozen pipes do not separate cells, and text after the
@@ -173,7 +182,7 @@ last pipe is dropped."
       (pcase (char-after pos)
         (?\\ (setq pos (+ pos 2)))
         ((and ?| (guard (not (get-text-property pos 'md-render-frozen))))
-         (push (string-trim (buffer-substring cell-start pos)) cells)
+         (push (md-render--table-cell-text cell-start pos) cells)
          (setq pos (1+ pos)
                cell-start pos))
         (_ (setq pos (1+ pos)))))

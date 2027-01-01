@@ -215,6 +215,28 @@ link titles, which no group covers, and destinations with blanks."
                   when (equal slug anchor) return position)
          (user-error "No Markdown heading anchor: %s" anchor)))))
 
+(defun md-link--goto-footnote (target)
+  "Go to the other end of the footnote mark TARGET and push the mark.
+From a reference, \"[^name]\", this is the definition, \"[^name]:\", and
+from a definition the first reference."
+  (let* ((definition (string-suffix-p ":" target))
+         (other (if definition (substring target 0 -1) (concat target ":")))
+         (position
+          (if (text-property-not-all (point-min) (point-max)
+                                     'md-render-source nil)
+              (save-excursion
+                (goto-char (point-min))
+                (when-let* ((match (text-property-search-forward
+                                    'md-render-url other #'equal)))
+                  (prop-match-beginning match)))
+            (nth 1 (assoc other (md-syntax-footnotes))))))
+    (unless position
+      (user-error (if definition "Footnote is not used: %s"
+                    "Footnote is not defined: %s")
+                  (string-remove-suffix ":" target)))
+    (push-mark nil t)
+    (goto-char position)))
+
 (defun md-link--unhex (text)
   "Decode percent escapes in TEXT as UTF-8 without changing literal text."
   (decode-coding-string (url-unhex-string text) 'utf-8))
@@ -276,6 +298,8 @@ link titles, which no group covers, and destinations with blanks."
      ((and (string-prefix-p "[[" target) (string-suffix-p "]]" target))
       (require 'md-wiki)
       (md-wiki-open (substring target 2 -2)))
+     ((string-match-p (concat "\\`" md-syntax-footnote-regexp ":?\\'") target)
+      (md-link--goto-footnote target))
      ((equal scheme "md-block")
       (require 'md-block)
       (md-block-open-link target))

@@ -458,7 +458,8 @@ Saved titles, fields, paths and short link contexts may be sensitive."
   ;; v6 also distinguishes file links, block links and standalone embeds.
   ;; v7 also indexes explicit single-link note properties.
   ;; v8 also indexes wiki links, as written.
-  (expand-file-name (concat "v9-" (secure-hash 'sha256 (md-block--root)) ".sqlite")
+  ;; v10 also indexes tasks with custom states.
+  (expand-file-name (concat "v10-" (secure-hash 'sha256 (md-block--root)) ".sqlite")
                     md-store-cache-directory))
 
 (defun md-store--cache ()

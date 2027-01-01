@@ -144,7 +144,8 @@ styled as you type.
 
 - Press `TAB` on a heading, front matter opener, or fenced code opener to fold
   or reveal it.
-- Press `C-c C-c` on `- [ ]` to toggle it to `- [x]`.
+- Press `C-c C-c` on `- [ ]` to toggle it to `- [x]`. Tasks may have
+  [other states](#syntax-shared-with-obsidian), such as `- [/]`.
 - Press `M-S-RET` to create another task.
 - Press `C-c |` outside a table to create one, or inside a table to align it.
 - Press `C-c C-t` to open a live heading TOC beside the document.
@@ -464,6 +465,23 @@ Here is a ready-to-copy configuration with the main commands grouped under
   (md-mode-toc-width 30))
 ```
 
+## Syntax shared with Obsidian
+
+| Syntax | In Rendered view |
+|---|---|
+| `==text==` | Highlighted. Customize the face `md-render-highlight`. |
+| `%%text%%` | Hidden. A comment that starts a line can span several paragraphs. |
+| `text[^1]` and `[^1]: note` | Links to each other. `C-c C-o` or a click goes to the note and back, in both views. |
+| `text^[note]` | The note in small type, where it stands |
+| `- [/] text` | A task, shown as written |
+
+A checkbox can hold any character except a digit. `x` and `-` (canceled) count
+as finished and all others as open, so `- [A] option` is an open task.
+`C-c C-c` finishes an open task, whatever its state.
+
+An `==` right after an ASCII letter or digit is taken for an operator, and `%%`
+right after a digit for a percentage. Typst and PDF exports leave comments out.
+
 ## Object actions without new shortcuts
 
 Run `M-x md-act` or choose **Object / Actions at point** in
@@ -534,7 +552,7 @@ modifies the Markdown note.
 for every `markdown-mode` workflow. It currently targets common Markdown and
 GitHub-style authoring and associates itself with `.md` files.
 
-Browser preview, HTML export, footnotes, and the broader dialect coverage of
+Browser preview, HTML export, and the broader dialect coverage of
 `markdown-mode` are outside its present scope.
 
 Fenced code receives a block face in Edit view. Language-specific syntax
@@ -807,6 +825,7 @@ Run the complete test suite with a TextUI checkout containing
 emacs -Q --batch -L . -L test -L /path/to/textui \
   -l test/md-mode-tests.el -l test/md-align-tests.el \
   -l test/md-syntax-tests.el -l test/md-link-tests.el \
+  -l test/md-note-syntax-tests.el \
   -l test/md-block-tests.el -l test/md-block-regression-tests.el \
   -l test/md-block-id-tests.el -l test/md-export-tests.el \
   -l test/md-backlinks-tests.el -l test/md-embed-tests.el \
