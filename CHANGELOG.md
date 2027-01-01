@@ -26,7 +26,7 @@
   backlink previews and embedded references. Edit a referenced block in a
   draft with a live preview, explicit apply, conflict checks and undo.
 - Command menu, note switching, text search, incoming and outgoing reference
-  navigation.
+  navigation and a clickable neighborhood graph with a terminal fallback.
 - Single-line front matter properties and a filterable, sortable database
   view backed by Markdown notes, including unsaved drafts.
 - Named database views per workspace. Save filters, sort direction and an

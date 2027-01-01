@@ -43,8 +43,8 @@ temporary directory, not in your current notes.
 When the reference appears, place point on the excerpt. Press `C-c b s`,
 edit the draft, and press `C-c C-c`. The journal updates without acquiring a
 second copy of the text. Press `C-c b S` to undo. Click the excerpt to visit
-the harbour note. Use `C-c b B` there to see its incoming count. Try `C-c b d`
-for the table. Close this trial instance when done.
+the harbour note. Use `C-c b B` there to see its incoming count. Try `C-c b G`
+for the graph and `C-c b d` for the table. Close this trial instance when done.
 
 ## Write and navigate
 
@@ -56,6 +56,7 @@ The following keys follow the `C-c b` prefix and are case-sensitive.
 | `f` | `md-notes-switch` | Choose a relative path, including open drafts. |
 | `/` | `md-notes-search` | Find literal text, ignoring case, one hit per source line. |
 | `a` | `md-notes-references` | Show incoming references and outgoing destinations. |
+| `G` | `md-notes-graph` | Explore the current note's connections. |
 | `p` | `md-property-panel` | Inspect note or block fields. `C-u C-c b p` removes a note property. |
 | `P` | `md-notes-set-property` | Add or change a note property directly. |
 | `D` | `md-property-database` | Query effective properties of notes, headings, blocks or tasks. |
@@ -69,6 +70,9 @@ The following keys follow the `C-c b` prefix and are case-sensitive.
 | `B` / `g` | `md-block-backlinks-mode` / `md-block-refresh-backlinks` | Enable visual references in this buffer or refresh. |
 | `e` / `o` | `md-block-toggle-backlinks` / `md-block-visit-backlink` | Open an inline preview or choose a referring line. |
 | `s` / `S` | `md-block-edit-embed` / `md-block-undo-embed-edit` | Edit a referenced block or undo the last applied edit from this host. |
+
+Run `M-x md-notes-block-graph` to browse links between blocks across files,
+or `M-x md-graph-focus-block` for the block at point. Neither needs a key binding.
 
 Switch between source and reading views with `C-c C-v`. For narrower reading
 windows set `md-render-wrap-lines` to non-nil. The Markdown source is unchanged.
@@ -360,6 +364,120 @@ A `(links-to "/absolute/note.md")` condition matches sources pointing to that
 file or one of its unambiguous block IDs. The table combines conditions
 with AND.
 
+## Relationship graph
+
+The graphical view is a **concept map**. It groups related concepts using
+the visible links, not fixed rows or columns. Each object appears once.
+Arrows show direction. A branch color is a visual aid, not a type or
+tag. The layout settles when the page opens; no simulation runs while idle.
+
+Click to explore, or **drag a concept** to move it and redraw its arrows.
+Dropping on another concept restores the old position. Choose **Reset
+layout** with `M-x md-act` or `M-x md-graph-reset-layout` to undo all moves
+on the current page. Positions belong to the cached page, not the notes
+or the SQLite index. Back can restore them while the layout remains
+cached. Resizing, refreshing or reopening may discard them.
+
+For example, put `collects:: [Rain](rain.md)` below a heading in a note
+called Garden. If the indexed link excerpt begins with `collects::`,
+the arrow from Garden to Rain reads **collects**. This shows the explicit
+field name, not a guessed or schema-validated relation. Other links use
+their kind (file, block reference or embed). Parallel links share an
+arrow. Long labels may be shortened; crowded edges may omit the label.
+
+**Local graph** (`C-c b G`, `md-notes-graph`). The current note anchors
+the map. The diagram samples a connected subset of the current page
+according to window size, including links between visible neighbors.
+With a direction filter, arrows follow the selected paths only. Self-links
+count in the list without drawing a loop. The list counts link
+occurrences per neighbor. Use **Next page** and **Previous page** to see
+all direct neighbors (`md-graph-page-size`, default 50).
+
+Choose **Hops** (`md-graph-set-depth`) for two or three hops. The list shows
+one shortest path per newly reached note, not every possible route.
+Arrows still point in the direction of the link. Counts are relative to
+the preceding note on the path. Cycles do not bring back the center.
+Exploration stops after `md-graph-expansion-limit` distinct neighbors
+(default 300). A **Partial exploration** notice means there are more:
+focus a branch, narrow the results, or return to one hop for full paging.
+**Filter** (`md-graph-filter`) applies direction, link type (file, block
+reference or standalone embed), tag and exact note property together at
+each hop. An ancestor tag includes its descendants. **Clear filters**
+restores the full neighborhood.
+
+**Global graph** (`M-x md-notes-global-graph`). A separate buffer lets
+you explore three levels without losing your local view:
+
+1. **Topics** are indexed tag paths, not inferred clusters. Arrows run
+   from a child to its parent. Short labels show the leaf and note count.
+   The list retains full paths. A note can count in several topics.
+   **Untagged** contains notes with no tags; **All notes** bypasses groups.
+2. **Notes** shows the links between notes on the current page. Choose
+   **Local graph** on a note to see its neighbors beyond that page.
+3. **Blocks** shows the indexed blocks of one note. **Contains** marks
+   heading and list hierarchy, distinct from explicit block links.
+   Counts include resolved links across notes, not containment. **Follow link**
+   visits an outbound destination, asking which one when needed. Opening
+   a block checks the note revision before jumping to its source position.
+
+**Block graph** (`M-x md-notes-block-graph`). This is a workspace view,
+not an outline. Every edge joins the block containing an active reference
+or embed to its unique target, even when both are in the same file.
+Ordinary file links and containment do not count. For example, put two
+paragraphs in one file:
+
+```markdown
+Roof catchment
+feeds:: [Tank](md-block:mb-11111111111111111111111111111111)
+
+Garden beds
+use:: [Drip line](md-block:mb-22222222222222222222222222222222)
+```
+
+In a second file, add the two targets:
+
+```markdown
+Tank <!-- md-block:mb-11111111111111111111111111111111 -->
+
+Drip line <!-- md-block:mb-22222222222222222222222222222222 -->
+```
+
+The graph has four nodes, not two. Each list row shows one link with
+both paths and line numbers. Click either endpoint to open it. Repeated
+titles may have temporary letters for clarity. Parallel links share an
+arrow; self-references appear in the list. Pages contain whole connections
+in source order, not a random sample of disconnected nodes.
+
+Use **Focus block** (`M-x md-graph-focus-block`) from Markdown source,
+an outline entry or a graph endpoint. On a diagram, choose the visible
+block by label and source location. Focus includes even an isolated block.
+Choose **All block links** to return to the workspace or **Back** to
+retrace your steps. These actions also work via `md-act` and Embark.
+
+Browsing does not create IDs or save drafts. A source without an ID is
+identified only within its checked note revision. After editing it, reopen
+the focus from source. A uniquely marked block can move between notes
+and still be found on refresh. Missing or duplicate targets do not create
+edges. Whiteboard references still require persistent IDs for blocks.
+
+Click a concept or use `n` / `p` and `RET`. In the local view this refocuses
+the graph (the center opens its note). In the global view it zooms in or
+opens the block. Choose **Zoom out** to return to the parent page. All
+views offer `b` for history, `o` to open a note or block, `g` to refresh
+and `q` to close. Use `f` for a literal title or path search, including
+isolated notes. Refine the search if the first 80 matches omit your note.
+
+Page and view actions are buttons below the list and are available via
+`M-x md-act` or `md-embark-mode`. Object actions depend on the topic,
+note or block at point. Terminals, narrow windows and builds without SVG
+use the same list without the diagram. No graph view assigns new shortcuts.
+
+The note graph and reference view recognize active block links, embeds, wiki
+links and relative Markdown file links ending in `.md`, optionally with a
+fragment. File fragments are grouped at the note level. Images, code examples,
+URLs and unsupported structures are not treated as edges. Missing,
+out-of-root or ambiguous targets never produce guessed jumps.
+
 ## Performance and limits
 
 The visual reference worker runs in a separate local Emacs. It reads effective
@@ -419,3 +537,7 @@ by category and summarizing ratings took 37.4 ms median including GUI
 redisplay in nine runs on Emacs 32. With two filters and 6,668 matching
 notes, the median was 20.6 ms. These are warm index measurements, not
 initial scan times.
+
+For historical context see the [Elisp baseline](store-benchmark.md) and
+[closed-file SQLite prototype](sqlite-benchmark.md). The prototype is not
+the production backend and cannot be used to test unsaved drafts.
