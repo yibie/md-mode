@@ -252,6 +252,7 @@ not load or require `markdown-mode'."
 (autoload 'md-notes-set-property "md-property" nil t)
 (autoload 'md-property-panel "md-property-panel" nil t)
 (autoload 'md-property-database "md-database" nil t)
+(autoload 'md-code-run "md-code" nil t)
 (autoload 'md-task-agenda "md-task" nil t)
 (autoload 'md-task-today "md-task" nil t)
 (autoload 'md-task-week "md-task" nil t)
@@ -786,10 +787,15 @@ one."
 
 ;;;###autoload
 (defun md-mode-context-action ()
-  "Perform the primary action for the Markdown structure at point."
+  "Perform the primary action for the Markdown structure at point.
+Run a code block, toggle a task or align a table."
   (interactive)
   (md-mode--ensure-mode)
   (cond
+   ((if md-mode--rendered-p
+        (get-text-property (point) 'md-render-source-block-body)
+      (eq (plist-get (md-syntax-node-at) :type) 'fence))
+    (md-code-run))
    ((save-excursion
       (beginning-of-line)
       (looking-at md-mode--todo-item-regexp))

@@ -1310,7 +1310,23 @@
                    "| A | B |\n|---|---|\n| 1 | 2 |\n"))))
 
 (ert-deftest md-mode-tables-do-not-load-org-table ()
-  (should-not (featurep 'org-table)))
+  ;; Other tests load Org, so check in a new process.
+  (with-temp-buffer
+    (let ((status
+           (call-process
+            (expand-file-name invocation-name invocation-directory) nil t nil
+            "-Q" "--batch"
+            "--eval" "(setq native-comp-jit-compilation nil)"
+            "--eval" (format "(setq load-path '%S)" load-path)
+            "-l" "md-mode"
+            "--eval" (format "%S"
+                             '(with-temp-buffer
+                                (insert "| A | B |\n|---|---|\n| 1 | 2 |\n")
+                                (md-mode)
+                                (md-mode-align-tables)
+                                (md-mode-render)
+                                (kill-emacs (if (featurep 'org-table) 3 0)))))))
+      (should (equal (list status (buffer-string)) (list 0 (buffer-string)))))))
 
 (ert-deftest md-mode-aligns-markdown-table-syntax ()
   (with-temp-buffer

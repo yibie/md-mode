@@ -4,6 +4,8 @@
 
 ### Added
 
+- Run the fenced code block at point with `C-c C-c` and keep its output below it.
+  Org Babel runs the code, in the languages enabled there.
 - Read more of Obsidian's syntax: `==highlights==`, `%%comments%%`, footnotes
   and custom task states such as `- [/]`.
 - Register custom Markdown URI schemes for `C-c C-l` and follow them from
