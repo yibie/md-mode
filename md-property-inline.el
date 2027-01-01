@@ -232,7 +232,7 @@ only if the user accepts it."
        (or (eolp) (looking-at-p md-syntax-block-id-regexp))
        (save-excursion
          (beginning-of-line)
-         (looking-at-p " *[-+*] +\\[[ xX]\\] +"))
+         (looking-at-p (concat " *[-+*] +" md-syntax-task-box-regexp)))
        (not (cl-some (lambda (range) (<= (car range) (point) (cdr range)))
                      md-property-inline--blocked))))
 

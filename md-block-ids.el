@@ -506,7 +506,7 @@ otherwise join two halves of a comment or a run of backticks."
              (and (<= end limit)
                   (not (md-block-ids--link-edit-p begin end))
                   (looking-at (concat "\\(?:#\\{1,6\\} +\\| *[-+*] +"
-                                      "\\(?:\\[[ xX]\\] +\\)?\\)?[[:alpha:]]"))
+                                      "\\(?:" md-syntax-task-box-regexp "\\)?\\)?[[:alpha:]]"))
                   (<= (match-end 0) begin)
                   (not (re-search-forward md-block-ids--structural-chars
                                           limit t))))))))

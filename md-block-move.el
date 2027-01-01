@@ -102,7 +102,7 @@ HTML, and unrecognized bracket syntax outside protected inline spans."
     (unless spans
       (user-error "Cross-file block has no reliably analyzable source spans"))
     (setq active (replace-regexp-in-string
-                  "^[ ]*[-+*] +\\[[ xX]\\] +" "" active))
+                  (concat "^[ ]*[-+*] +" md-syntax-task-box-regexp) "" active))
     (setq active (replace-regexp-in-string
                   (concat "!?\\[[^]\n]*\\](\\(?:https?://[^) \n]+"
                           "\\|mailto:[^) \n]+\\|md-block:"

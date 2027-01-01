@@ -303,7 +303,7 @@ Return fields, their exact ranges, and whether they were ambiguous."
      (pcase kind
        ('heading (string-trim line "#+ +" " +#+ *"))
        ((or 'item 'task)
-        (replace-regexp-in-string "\\` *[-*+] +\\(?:\\[[ xX]\\] +\\)?" "" line))
+        (replace-regexp-in-string (concat "\\` *[-*+] +\\(?:" md-syntax-task-box-regexp "\\)?") "" line))
        (_ line))
      100 nil nil "…")))
 
@@ -353,7 +353,8 @@ only immediately following lines can hold its properties."
          (push (list :kind kind :position start :end end :parent (plist-get node :parent)
                      :line line :id id :label (md-property-source-label kind text)
                      :done (and (eq kind 'task)
-                                (string-match-p "\\` *[-*+] +\\[[xX]\\]" text) t)
+                                (string-match "\\` *[-*+] +\\[\\(.\\)\\]" text)
+                                (md-syntax-task-done-p (match-string 1 text)))
                      :fields (car data) :ranges ranges :after after :column column
                      :metadata claimed-p :unsupported (or (not safe) (nth 2 data)))
                blocks))))

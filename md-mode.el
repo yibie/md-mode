@@ -416,7 +416,8 @@ independent editing mode."
   "Regexp matching an ordered or unordered Markdown list item.")
 
 (defconst md-mode--todo-item-regexp
-  "^[ \t]*\\(?:[-+*]\\|[0-9]+[.)]\\)[ \t]+\\[\\([ xX]\\)\\]"
+  (concat "^[ \t]*\\(?:[-+*]\\|[0-9]+[.)]\\)[ \t]+\\[\\(?:\\(?1:[ xX]\\)\\]"
+          "\\|\\(?1:" md-syntax-task-state-regexp "\\)\\]\\(?:[ \t]\\|$\\)\\)")
   "Regexp matching a Markdown task item.")
 
 (defconst md-mode--callout-types
@@ -465,7 +466,7 @@ independent editing mode."
    md-mode--heading-faces values))
 
 (defcustom md-mode-heading-scaling-values
-  '(2.0 1.7 1.4 1.1 1.0 1.0)
+  '(1.5 1.3 1.2 1.1 1.0 1.0)
   "Relative face heights for heading levels one through six."
   :type '(list (float :tag "Level 1")
                (float :tag "Level 2")
@@ -768,7 +769,9 @@ ignored."
 
 ;;;###autoload
 (defun md-mode-toggle-todo ()
-  "Toggle the Markdown task item on the current line."
+  "Toggle the Markdown task item on the current line.
+Finish an open task, whatever its state, and open a finished or canceled
+one."
   (interactive)
   (md-mode--ensure-mode)
   (when (md-mode--inside-fenced-block-p)
@@ -778,7 +781,7 @@ ignored."
     (unless (looking-at md-mode--todo-item-regexp)
       (user-error "Not on a Markdown task item"))
     (replace-match
-     (if (string= (match-string 1) " ") "x" " ")
+     (if (md-syntax-task-done-p (match-string 1)) " " "x")
      t t nil 1)))
 
 ;;;###autoload
@@ -1193,6 +1196,31 @@ ignored."
     (set-marker marker nil))
   (setq md-mode--toc-markers nil))
 
+(defun md-mode--plain-titles (titles)
+  "Return the heading TITLES as the rendered view would show them.
+Leave out faces, comments, footnotes and block identities."
+  (with-temp-buffer
+    (let ((md-render-wiki-links t)
+          (md-render-render-functions nil))
+      (mapcar
+       (lambda (title)
+         (erase-buffer)
+         (insert (replace-regexp-in-string md-syntax-block-id-regexp "" title))
+         (md-render-replace-markup :force t :render-images nil)
+         (let ((plain (string-trim
+                       (replace-regexp-in-string
+                        md-syntax-footnote-regexp ""
+                        (cl-loop
+                         for pos = (point-min) then next
+                         while (< pos (point-max))
+                         for next = (next-single-property-change
+                                     pos 'invisible nil (point-max))
+                         unless (eq (get-text-property pos 'invisible) t)
+                         concat (buffer-substring-no-properties pos next))))))
+           ;; An entry needs text to be visited.
+           (if (string-empty-p plain) title plain)))
+       titles))))
+
 (defun md-mode--toc-refresh ()
   "Refresh the current Markdown TOC buffer."
   (interactive)
@@ -1213,25 +1241,25 @@ ignored."
                    (md-mode--heading-entries))))
             (if (not entries)
                 (insert "No headings.\n")
-              (dolist (entry entries)
-                (let* ((level (plist-get entry :level))
-                       (marker (plist-get entry :marker))
-                       (begin (point)))
-                  (insert (make-string (* 2 (1- level)) ?\s)
-                          (plist-get entry :title)
-                          "\n")
-                  (add-text-properties
-                   begin (1- (point))
-                   `(md-mode-toc-target ,marker
-                     mouse-face highlight
-                     help-echo "RET or mouse-1: visit heading"
-                     face ((:height 1.0)
-                           ,(intern
-                             (format "md-render-header-%d"
-                                     (min level 6)))
-                           ,(intern
-                             (format "outline-%d" (min level 8))))))
-                  (push marker md-mode--toc-markers))))))
+              (cl-loop
+               for entry in entries
+               for title in (md-mode--plain-titles
+                             (mapcar (lambda (entry) (plist-get entry :title))
+                                     entries))
+               do
+               (let* ((level (plist-get entry :level))
+                      (marker (plist-get entry :marker))
+                      (begin (point)))
+                 ;; Only the indentation shows the level.  Heading faces
+                 ;; would bring their large fonts into a narrow window.
+                 (insert (make-string (* 2 (1- level)) ?\s)
+                         title "\n")
+                 (add-text-properties
+                  begin (1- (point))
+                  `(md-mode-toc-target ,marker
+                                       mouse-face highlight
+                                       help-echo "RET or mouse-1: visit heading"))
+                 (push marker md-mode--toc-markers))))))
         (when (buffer-live-p source)
           (with-current-buffer source
             (setq md-mode--toc-dirty-p nil))))
@@ -1568,17 +1596,26 @@ Work in source and in the rendered view."
   (mouse-set-point event)
   (md-mode-open-at-point))
 
+(defun md-mode--footnote-at-point ()
+  "Return the target of the footnote mark around point, or nil."
+  (car (seq-find (pcase-lambda (`(,_ ,begin ,end)) (<= begin (point) end))
+                 (md-syntax-footnotes))))
+
 ;;;###autoload
 (defun md-mode-open-at-point ()
-  "Open the Markdown or wiki link at point."
+  "Open the Markdown or wiki link at point.
+On a footnote, go to its definition, and from there to the first
+reference."
   (interactive)
   (md-mode--ensure-mode)
   (if md-mode--rendered-p
       (md-render-open-link-at-point)
     (if-let* ((target (plist-get (md-mode-link-at-point) :target)))
         (md-link-open target)
-      (if-let* ((wiki (md-mode-wiki-link-at-point)))
-          (md-link-open (concat "[[" wiki "]]"))
+      (if-let* ((target (or (md-mode--footnote-at-point)
+                            (and-let* ((wiki (md-mode-wiki-link-at-point)))
+                              (concat "[[" wiki "]]")))))
+          (md-link-open target)
         (user-error "No Markdown link at point")))))
 
 ;;;###autoload
@@ -1970,6 +2007,21 @@ Ignore _OLD-LENGTH, the length of the replaced text."
       (cons (progn (goto-char begin) (line-beginning-position 0))
             (progn (goto-char end) (line-beginning-position 3))))))
 
+(defun md-mode--match-footnote (limit)
+  "Move to the next mark before LIMIT of a footnote with a definition."
+  (let (found)
+    (while (and (not found)
+                (re-search-forward md-syntax-footnote-regexp limit t))
+      (let ((name (regexp-quote (match-string-no-properties 1))))
+        (setq found
+              (and (not (md-mode--escaped-p (match-beginning 0)))
+                   (save-match-data
+                     (save-excursion
+                       (goto-char (point-min))
+                       (re-search-forward
+                        (concat "^ \\{0,3\\}\\[\\^" name "\\]:") nil t)))))))
+    found))
+
 (defconst md-mode--font-lock-keywords
   `((md-mode--match-setext-heading
      (1 (if (eq (char-after (match-beginning 2)) ?=)
@@ -2001,6 +2053,10 @@ Ignore _OLD-LENGTH, the length of the replaced text."
     ("\\(~~\\)\\([^~\n]+\\)\\(~~\\)"
      (1 'md-mode-markup) (2 'md-render-strikethrough)
      (3 'md-mode-markup))
+    (,md-render-highlight-regexp
+     (1 'md-render-highlight))
+    ("\\(?:^\\|[^%0-9\\\\]\\)\\(%%[^%\n]+%%\\)"
+     (1 'font-lock-comment-face t))
     ("\\(?:^\\|[^*]\\)\\(\\*\\)\\([^*\n]+\\)\\(\\*\\)"
      (1 'md-mode-markup) (2 'md-render-italic)
      (3 'md-mode-markup))
@@ -2013,6 +2069,10 @@ Ignore _OLD-LENGTH, the length of the replaced text."
               'mouse-face 'highlight))
      (3 'md-mode-markup nil t)
      (4 'md-mode-markup nil t))
+    (md-mode--match-footnote
+     (0 (list 'face 'md-render-footnote
+              'keymap md-mode--link-map
+              'mouse-face 'highlight)))
     (,(concat "\\(\\[\\[\\)" (substring md-syntax-wiki-regexp 4 -4) "\\(\\]\\]\\)")
      (1 'md-mode-markup)
      (2 (list 'face (md-render-wiki-face (match-string-no-properties 2))
