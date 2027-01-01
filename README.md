@@ -439,13 +439,37 @@ The TOC, Imenu, and structural commands index ATX headings (`#` through
 `######`) in the current buffer only. Setext headings and project-wide indexes
 are not included.
 
+## Experimental source block links
+
+Directory-scoped block identities, exact backlinks and keyboard same-note or
+cross-note moves are available behind the `C-c b` prefix. They are disabled
+until `md-block-directory` is explicitly configured. Cross-note moves preview
+and pre-save whole drafts, then use target-first writes with private recovery
+records and dedicated two-note undo. They do not provide a two-file atomic
+filesystem commit.
+
+Block identity comments are hidden in both views. In source, simple block
+links show just their clickable labels. Move point inside a link to reveal
+its Markdown and outside to fold it again. Press `C-c b v`
+(`md-block-toggle-ids`) to toggle comments and source link addresses together,
+or set `md-block-hide-ids` to nil to show them by default. Copying a complete
+source link keeps its address. Copying a block omits its identity comment.
+Typing at the end of a line keeps the identity working. When comments are
+visible, cutting and pasting treat them as ordinary text and can break or duplicate
+an ID. `M-q` is the ordinary Emacs command and can break an ID in either state.
+
+Start with the [isolated trial and safety limits](docs/block-links.md), not
+with a real note collection. Loading the package does not scan or mark notes.
+
 ## Development
 
 Run the complete test suite:
 
 ```sh
-emacs -Q --batch -L . -L /path/to/textui \
-  -l test/md-mode-tests.el -l test/md-align-tests.el \
+emacs -Q --batch -L . -L test -L /path/to/textui \
+  -l test/md-mode-tests.el -l test/md-syntax-tests.el \
+  -l test/md-block-tests.el -l test/md-block-regression-tests.el \
+  -l test/md-block-id-tests.el \
   -f ert-run-tests-batch-and-exit
 ```
 

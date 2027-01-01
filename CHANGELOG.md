@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Opt-in persistent block IDs, links to blocks, and block moves within and
+  across notes with recovery and undo. IDs stay hidden in both views.
+
 ### Fixed
 
 - Keep graphical tables within the available window width when column
