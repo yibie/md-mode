@@ -196,6 +196,12 @@ the source view is restored.
 | M-Left / M-Right | Outdent / indent a list item             |
 | M-Up / M-Down    | Move a list item                         |
 
+### Code blocks
+
+| Key     | Action                                          |
+|---------|-------------------------------------------------|
+| C-c C-c | [Run the code](#run-code-blocks) in either view |
+
 ### Tables
 
 | Key                        | Action                                      |
@@ -482,6 +488,49 @@ as finished and all others as open, so `- [A] option` is an open task.
 An `==` right after an ASCII letter or digit is taken for an operator, and `%%`
 right after a digit for a percentage. Typst and PDF exports leave comments out.
 
+## Run code blocks
+
+Put point in a fenced code block and press `C-c C-c`, in either view. md-mode
+asks first, runs the code and keeps what it printed in a `result` block below:
+
+````markdown
+```python
+print(6 * 7)
+```
+
+```result
+42
+```
+````
+
+Running the block again replaces that `result` block. Undo in Edit view brings
+the old one back.
+
+Org Babel runs the code, so enable your languages there. Only Emacs Lisp is
+enabled by default:
+
+```elisp
+(with-eval-after-load 'org
+  (org-babel-do-load-languages
+   'org-babel-load-languages
+   '((emacs-lisp . t) (python . t) (shell . t))))
+```
+
+- Emacs Lisp blocks show the value of the last expression. Other languages show
+  what the code prints.
+- Errors appear in the `*Org-Babel Error Output*` buffer, not in the note. Code
+  that fails without printing anything leaves the old result in place.
+- Emacs waits until the code has finished. Press `C-g` to stop it.
+- Each block runs on its own, without variables or sessions shared with other
+  blocks. Opening, rendering and exporting a note never run code.
+- Code runs in the directory of the note with your permissions. Read code from
+  other people before you run it.
+
+| Option | Default | Purpose |
+|---|---|---|
+| `md-code-confirm` | `t` | Ask before running. Set it to `nil`, or to a function of the language and the code |
+| `md-code-languages` | `py`, `js`, `elisp` and others | Map fence languages to Org Babel languages |
+
 ## Object actions without new shortcuts
 
 Run `M-x md-act` or choose **Object / Actions at point** in
@@ -493,6 +542,7 @@ the last key pressed. For example:
 - On a formula, preview it with Typst. On a Typst fence, preview just
   that fence. On the note, choose **Export Typst source** or **Export PDF
   via Typst**.
+- On a fenced code block, [run the code](#run-code-blocks).
 - On an occupied timeline cell, visit or edit the **task**, copy the **time
   slot**, or open the **day**. Select **Toggle mark** on another task first
   to schedule that marked task in the slot or on the day. This changes its
@@ -825,7 +875,7 @@ Run the complete test suite with a TextUI checkout containing
 emacs -Q --batch -L . -L test -L /path/to/textui \
   -l test/md-mode-tests.el -l test/md-align-tests.el \
   -l test/md-syntax-tests.el -l test/md-link-tests.el \
-  -l test/md-note-syntax-tests.el \
+  -l test/md-note-syntax-tests.el -l test/md-code-tests.el \
   -l test/md-block-tests.el -l test/md-block-regression-tests.el \
   -l test/md-block-id-tests.el -l test/md-export-tests.el \
   -l test/md-backlinks-tests.el -l test/md-embed-tests.el \

@@ -143,6 +143,12 @@ is an interactive command.  Titles serve only as human-readable labels."
       (push (md-actions--target 'md-typst "Typst"
                                 '(("Preview this fence" md-typst-preview)))
             targets))
+    (when (and (not targets)
+               (if reading
+                   (get-text-property (point) 'md-render-source-block-body)
+                 (and (eq kind 'fence) (plist-get node :language))))
+      (push (md-actions--target 'md-code "Code" '(("Run code" md-code-run)))
+            targets))
     (when (and (not code) (md-render-formula-at-point))
       (push (md-actions--target 'md-math "Formula"
                                 '(("Preview with Typst" md-typst-preview)))
@@ -329,7 +335,7 @@ action.  Existing per-type defaults take precedence."
         (unless (memq #'md-embark-targets embark-target-finders)
           (add-hook 'embark-target-finders #'md-embark-targets -50)
           (setq md-actions--owns-finder t))
-        (dolist (type '(md-typst md-math md-tag md-link md-embed md-view md-heading
+        (dolist (type '(md-typst md-code md-math md-tag md-link md-embed md-view md-heading
                                  md-table md-note md-task md-slot md-day md-agenda
                                  md-database md-card md-graph-note md-graph-topic
                                  md-graph-block md-graph-view md-board))
