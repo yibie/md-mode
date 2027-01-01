@@ -46,6 +46,9 @@ window is resized](https://github.com/yibie/md-mode/releases/download/v0.4.1/md-
 - **No required preview toolchain.** The core in-buffer renderer needs no
   Pandoc, browser, or external Markdown processor. Optional local tools add
   previews for LaTeX math, Mermaid, PlantUML, and Graphviz diagrams.
+- **Local workspace.** Follow backlinks and embedded blocks, explore nearby
+  notes or zoom from topics to blocks, and edit properties as a table. The
+  workspace uses the existing Emacs and TextUI installation.
 - **Task planner.** Plan a day on a time grid, compare seven days, or
   schedule several Markdown checkboxes together without saving their notes.
 
@@ -493,6 +496,10 @@ Set `md-block-directory` to a local collection of `.md` files. Start with the
 | `C-c /` | Find a block, editing or navigation command |
 | `C-c b n` / `C-c b f` | New draft / switch note |
 | `C-c b /` / `C-c b a` | Search text / incoming and outgoing references |
+| `C-c b G` | Explore the current note's graph, one to three hops |
+| `M-x md-notes-global-graph` | Browse topics, notes and blocks across the workspace |
+| `M-x md-notes-block-graph` | Map block references and embeds within and across files |
+| `M-x md-graph-focus-block` | Explore one source block's incoming and outgoing links |
 | `C-c b p` / `C-c b P` | Inspect note or block properties / set one note field |
 | `C-c b d` / `C-c b D` | Browse notes / query effective properties by object scope |
 | `C-c b #` | Browse a tag path and its descendants |
@@ -550,6 +557,24 @@ conditions. Use `u` to remove the last condition, `c` to clear all, and
 `[` / `]` to page through globally sorted results. Use `g` after external
 changes. The first build runs on demand, not on startup or while typing.
 No external database service or additional package is needed.
+
+The [graph views](docs/workspace.md#relationship-graph) use a concept map
+in graphical Emacs. Click a concept to explore it, or drag it to rearrange
+the page without editing a note. A link such as `uses:: [Rain](rain.md)`
+can label the arrow **uses**. Choose **Reset layout** via `M-x md-act`
+or the optional Embark integration to restore the automatic placement.
+The local graph starts one hop away. Choose **Hops** or **Filter** to
+explore further or narrow the links. The global graph starts with tag
+groups, including **Untagged**. Choose **All notes** to browse without
+tags. The views page through the index instead of drawing the whole
+workspace. After an update, the first use may rebuild the saved metadata.
+
+Choose **Block graph** in `M-x md-act` to see individual blocks rather
+than files. Two paragraphs in the same note can link to different blocks
+in another note. Click a node to open its source. Choose **Focus block**
+on a source paragraph or graph entry to follow just its connections.
+Browsing never writes IDs. Only an explicit block link or embed creates
+an edge here; ordinary file links stay in the note graph.
 
 For a [grouped summary](docs/workspace.md#groups-and-statistics), press
 `G` to group by a property such as `status`, then `A` to summarize a
@@ -623,7 +648,10 @@ emacs -Q --batch -L . -L test -L /path/to/textui \
   -l test/md-syntax-tests.el -l test/md-block-tests.el \
   -l test/md-block-regression-tests.el -l test/md-block-id-tests.el \
   -l test/md-export-tests.el -l test/md-backlinks-tests.el \
-  -l test/md-embed-tests.el \
+  -l test/md-embed-tests.el -l test/md-workspace-tests.el \
+  -l test/md-store-tests.el -l test/md-store-sqlite-tests.el \
+  -l test/md-store-hybrid-tests.el -l test/md-database-views-tests.el \
+  -l test/md-database-groups-tests.el -l test/md-kanban-tests.el \
   -f ert-run-tests-batch-and-exit
 ```
 

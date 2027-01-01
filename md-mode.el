@@ -257,6 +257,10 @@ not load or require `markdown-mode'."
 (autoload 'md-property-check-types "md-property-schema" nil t)
 (autoload 'md-notes-database "md-database" nil t)
 (autoload 'md-notes-kanban "md-database" nil t)
+(autoload 'md-notes-graph "md-graph" nil t)
+(autoload 'md-notes-global-graph "md-graph-atlas" nil t)
+(autoload 'md-notes-block-graph "md-graph-atlas" nil t)
+(autoload 'md-graph-focus-block "md-graph-atlas" nil t)
 (autoload 'md-store-refresh "md-store" nil t)
 (autoload 'md-property-refresh-completions "md-store" nil t)
 (autoload 'md-store-clear "md-store" nil t)
@@ -294,6 +298,7 @@ not load or require `markdown-mode'."
   "C" #'md-task-calendar
   "#" #'md-tag-find
   "K" #'md-notes-kanban
+  "G" #'md-notes-graph
   "j" #'md-block-jump
   "b" #'md-block-show-backlinks
   "B" #'md-block-backlinks-mode
