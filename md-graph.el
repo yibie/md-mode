@@ -21,6 +21,7 @@
 (require 'md-store-map)
 (require 'md-graph-layout)
 
+(declare-function md-board-add-reference "md-board" (key &optional board))
 (declare-function md-graph--atlas-model "md-graph-atlas" (limit))
 (declare-function md-graph--atlas-render "md-graph-atlas" (model width))
 (declare-function md-graph--atlas-limit "md-graph-atlas" ())
@@ -444,6 +445,28 @@ Return non-nil for a click.  Do not query the index during motion."
                           item)))))
     (unless choices (user-error "No matching nodes in this diagram"))
     (cdr (assoc (completing-read prompt choices nil t) choices))))
+
+;;;###autoload
+(defun md-graph-send-to-board (&optional board)
+  "Send the note or marked block at point to BOARD as one reference.
+On the diagram, choose a visible node.  Prompt for BOARD when omitted.
+Never create an ID, copy a neighborhood or modify a note."
+  (interactive)
+  (unless (derived-mode-p 'md-graph-mode) (user-error "Use this in a Markdown graph"))
+  (md-graph--check)
+  (let* ((item (or (get-text-property (point) 'md-file)
+                   (get-text-property (point) 'md-graph-item)
+                   (get-text-property (point) 'md-graph-link)
+                   (and md-graph--scene (get-text-property (point) 'md-graph-canvas)
+                        (md-graph--choose-node "Send node: " #'md-graph--board-key))))
+         (key (md-graph--board-key item)))
+    (unless key
+      (if (eq (plist-get item :type) 'block)
+          (user-error "No block ID; open the source and use md-board-add-block")
+        (user-error "Choose a note or a marked block")))
+    (md-graph--check)
+    (require 'md-board)
+    (md-board-add-reference key board)))
 
 (defun md-graph-targets ()
   "Return graph action targets without querying the workspace."

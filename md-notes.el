@@ -22,7 +22,8 @@
 (declare-function md-mode-show-source "md-mode" ())
 
 (defconst md-notes--commands
-  '(("Note     Switch note" . md-notes-switch)
+  '(("Object   Actions at point" . md-act)
+    ("Note     Switch note" . md-notes-switch)
     ("Note     New note" . md-notes-new)
     ("Note     Search text" . md-notes-search)
     ("Note     Incoming and outgoing links" . md-notes-references)

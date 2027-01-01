@@ -430,6 +430,38 @@ Here is a ready-to-copy configuration with the main commands grouped under
   (md-mode-toc-width 30))
 ```
 
+## Object actions without new shortcuts
+
+Run `M-x md-act` or choose **Object / Actions at point** in
+`md-notes-command-menu`. The choices come from the objects at point, not
+the last key pressed. For example:
+
+- On a hierarchical tag in a checkbox, find the full tag path and its
+  descendants, toggle the task, or act on the note.
+- On a formula, preview it with Typst. On a Typst fence, preview just
+  that fence. On the note, choose **Export Typst source** or **Export PDF
+  via Typst**.
+- On an occupied timeline cell, visit or edit the **task**, copy the **time
+  slot**, or open the **day**. Select **Toggle mark** on another task first
+  to schedule that marked task in the slot or on the day. This changes its
+  draft, not the task under the cursor. An empty slot has no task actions.
+- Links, headings, tables, embedded blocks, saved views, database results
+  and Kanban cards have their own choices.
+
+For [Embark](https://github.com/oantolin/embark), enable `M-x md-embark-mode`.
+Use `embark-act` to cycle targets and the selected target's default action
+to choose its commands. `embark-dwim` goes straight to the first object's
+menu. Existing per-type defaults win. No keys are installed or remapped.
+The approach follows [org-other-agenda](https://github.com/yibie/org-other-agenda):
+a single cell can expose `md-task`, `md-slot` and `md-day` independently.
+Extend either menu with `md-action-extra-commands`, for example:
+
+```elisp
+(with-eval-after-load 'md-mode
+  (setq md-action-extra-commands '((md-note count-words)))
+  (md-embark-mode 1))  ; Optional; requires Embark on the load path.
+```
+
 ## Typst snippets and export
 
 ```typst
@@ -437,18 +469,18 @@ Here is a ready-to-copy configuration with the main commands grouped under
 $ a^2 + b^2 = c^2 $
 ```
 
-Place point in a complete backtick fence labeled `typst` or `typ` and use
-`M-x md-typst-preview`.
+Place point in a complete backtick fence labeled `typst` or `typ` and
+choose **Preview this fence** via `md-act` or use `M-x md-typst-preview`.
 In either view this compiles only that snippet into an asynchronous SVG
 preview in a separate buffer. The compiler uses a fresh temporary project
 root, not the note directory. Use self-contained, single-page snippets.
 For trusted notes only, set `md-render-typst-enabled` to `t` to preview
 all matching fences in Rendered view.
 
-On a Markdown formula such as `$x^2$` or `$$\frac{1}{x}$$`, the same command
-translates the formula through Pandoc, then previews the result with Typst.
-It does not change the default LaTeX renderer. Use a `typst` fence for native
-Typst syntax.
+On a Markdown formula such as `$x^2$` or `$$\frac{1}{x}$$`, choose
+**Preview with Typst**. This translates the selected formula through
+Pandoc, then previews the result with Typst. It does not change the default
+LaTeX renderer. Use a `typst` fence for native Typst syntax.
 
 `M-x md-export-typst` uses Pandoc's Typst writer (`--sandbox`) on the entire
 current Markdown source, including unsaved edits, in either view. The result
@@ -618,6 +650,80 @@ The [workspace guide](docs/workspace.md) covers shortcuts, supported front
 matter, conflict checks, unsaved edits and navigation in narrow windows.
 See the [index measurements](docs/workspace.md#performance-and-limits) for workloads and limits.
 
+## Whiteboard references (optional)
+
+The graph explores links in Markdown. An excali board is a separate drawing.
+Drawing, labeling, moving or deleting an arrow never edits a note. Deleting
+a card does not delete its source. Only an explicit, confirmed **knowledge
+relation** action writes a Markdown property.
+
+For the optional bridge, use graphical Emacs 31 or later on macOS, or
+Emacs 32 with Canvas elsewhere, a built excali-mode providing `excali-board-set-provider`, both packages on
+`load-path`, and a local `md-block-directory`. The graph and editor work
+without excali-mode. No new key bindings are installed.
+
+1. On a note or a block with a persistent ID in the graph, use `M-x md-act`
+   and choose **Send to board**. You can also use `md-embark-mode` with
+   your own Embark binding, or `M-x md-graph-send-to-board` directly.
+   On the diagram, choose one visible node. Pick **[Scratch board]** for
+   an unsaved board, a live board, or **[Open board...]**. Each invocation
+   places one card without moving existing cards.
+2. From a note, `md-board-add-note` needs no ID. From source,
+   `md-board-add-block` asks before adding a missing ID to the draft.
+   Save that note separately. The graph never assigns IDs.
+3. Double-click a card to visit its current source. Use `md-act` to add
+   another note, fit the board, or connect two selected cards manually.
+   Save the drawing with `excali-board-save`. Reopen with `md-board-open`,
+   or enable `md-board-mode` on an existing excali board.
+
+Cards store a workspace fingerprint and relative note path or block ID.
+The drawing can reveal filenames and manually drawn connections. Previews
+include live drafts but are not stored in the drawing or its undo history.
+A screenshot or image export can still show visible text. Existing Org
+cards retain their own cache behavior.
+
+Moving a uniquely marked block in the workspace preserves its reference.
+Missing files, duplicate IDs, a renamed note or a different workspace can
+leave cards unavailable. There is no title-based fallback. Use
+`md-board-refresh` after external changes. Disabling `md-board-mode`
+detaches previews without deleting references. Redraw uses cached data;
+draft edits schedule a batched idle refresh.
+
+### Write a relationship from the board
+
+1. Connect two different Markdown reference cards using **Draw board
+   connection** or a single-headed arrow bound at both ends. The arrowhead
+   points at the target. The two-card command uses stacking order, not click
+   order. Select the arrow and use **Reverse plain arrow** to flip it first
+   if necessary.
+2. On the arrow or its label, choose **Create knowledge relation** via
+   `M-x md-act` or Embark. Enter a property name, e.g. `浇灌`. A suitable
+   label is the default. Review the direction, files and exact field changes
+   before confirming. This needs excali-mode with `excali-board-connection`.
+3. The source **draft** now has a property. Double-click its card to visit
+   it. Save Markdown and the drawing separately. Refresh any open graph
+   or database view to see the new link. No extra key bindings are required.
+
+For a block named 滴灌系统 pointing to a marked block named 香草菜园 the
+source looks like this:
+
+```markdown
+滴灌系统 <!-- md-block:mb-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->
+浇灌:: [香草菜园](md-block:mb-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+```
+
+A note source uses one double-quoted field in simple front matter instead.
+A note target uses a relative Markdown path. Only block-to-block links
+appear in the block graph. The [workspace guide](docs/workspace.md#board-relationships)
+explains indexing, conflicts and undo.
+
+On a linked arrow, **Rename relation** changes the field name, **Reverse
+relation** moves the field to the other owner and **Remove relation from
+Markdown** removes the field but keeps a plain arrow. **Detach arrow only**
+forgets the association without editing Markdown. Use **Undo last relation
+edit** before saving or making other edits. Ordinary board undo affects
+the drawing only.
+
 ## Experimental source block links
 
 Directory-scoped block identities, exact backlinks and keyboard same-note or
@@ -666,20 +772,29 @@ Run the complete test suite with a TextUI checkout containing
 ```sh
 emacs -Q --batch -L . -L test -L /path/to/textui \
   -l test/md-mode-tests.el -l test/md-align-tests.el \
-  -l test/md-syntax-tests.el -l test/md-block-tests.el \
-  -l test/md-block-regression-tests.el -l test/md-block-id-tests.el \
-  -l test/md-export-tests.el -l test/md-backlinks-tests.el \
-  -l test/md-embed-tests.el -l test/md-workspace-tests.el \
-  -l test/md-store-tests.el -l test/md-store-sqlite-tests.el \
-  -l test/md-store-hybrid-tests.el -l test/md-database-views-tests.el \
-  -l test/md-database-groups-tests.el -l test/md-kanban-tests.el \
-  -l test/md-view-tests.el -l test/md-property-tests.el \
-  -l test/md-task-inline-tests.el -l test/md-task-planner-tests.el \
-  -l test/md-tag-tests.el \
+  -l test/md-syntax-tests.el \
+  -l test/md-block-tests.el -l test/md-block-regression-tests.el \
+  -l test/md-block-id-tests.el -l test/md-export-tests.el \
+  -l test/md-backlinks-tests.el -l test/md-embed-tests.el \
+  -l test/md-workspace-tests.el -l test/md-store-tests.el \
+  -l test/md-store-sqlite-tests.el -l test/md-store-hybrid-tests.el \
+  -l test/md-database-views-tests.el -l test/md-database-groups-tests.el \
+  -l test/md-kanban-tests.el -l test/md-view-tests.el \
+  -l test/md-wiki-tests.el -l test/md-view-links-tests.el \
+  -l test/md-view-expr-tests.el \
+  -l test/md-property-tests.el -l test/md-task-inline-tests.el \
+  -l test/md-task-planner-tests.el -l test/md-tag-tests.el \
+  -l test/md-board-tests.el \
+  -l test/md-actions-tests.el -l test/md-graph-tests.el \
+  -l test/md-graph-network-tests.el \
   -f ert-run-tests-batch-and-exit
 ```
 
-The renderer is split by concern and built on TextUI:
+To exercise board integration, add a built excali-mode directory with
+`-L /path/to/excali-mode` on Emacs 31 or later. The native board tests use separate
+batch processes so that Org dependencies stay isolated. The optional tests
+also exercise Embark, Typst and Pandoc when available. The renderer is
+split by concern and built on TextUI:
 
 | File | Owns |
 | --- | --- |

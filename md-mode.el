@@ -266,6 +266,19 @@ not load or require `markdown-mode'."
 (autoload 'md-wiki-mentions "md-wiki" nil t)
 (autoload 'md-wiki-completion-at-point "md-wiki")
 (autoload 'md-notes-kanban "md-database" nil t)
+(autoload 'md-board-mode "md-board" nil t)
+(autoload 'md-board-open "md-board" nil t)
+(autoload 'md-board-add-note "md-board" nil t)
+(autoload 'md-board-add-block "md-board" nil t)
+(autoload 'md-board-insert-note "md-board" nil t)
+(autoload 'md-board-refresh "md-board" nil t)
+(autoload 'md-board-write-relation "md-board-relations" nil t)
+(autoload 'md-board-rename-relation "md-board-relations" nil t)
+(autoload 'md-board-reverse-relation "md-board-relations" nil t)
+(autoload 'md-board-remove-relation "md-board-relations" nil t)
+(autoload 'md-board-detach-relation "md-board-relations" nil t)
+(autoload 'md-board-undo-relation "md-board-relations" nil t)
+(autoload 'md-graph-send-to-board "md-graph" nil t)
 (autoload 'md-notes-graph "md-graph" nil t)
 (autoload 'md-notes-global-graph "md-graph-atlas" nil t)
 (autoload 'md-notes-block-graph "md-graph-atlas" nil t)
@@ -277,6 +290,8 @@ not load or require `markdown-mode'."
 (autoload 'md-export-hard-wrap "md-export" nil t)
 (autoload 'md-export-typst "md-export" nil t)
 (autoload 'md-export-typst-pdf "md-export" nil t)
+(autoload 'md-act "md-actions" nil t)
+(autoload 'md-embark-mode "md-actions" nil t)
 
 (defvar-keymap md-mode-task-map
   :doc "Edit a task directly in its note."
@@ -1427,7 +1442,7 @@ place, unless WHOLE is non-nil."
       (format "<%s>" target)
     target))
 
-(defun md-mode--link-at-point ()
+(defun md-mode-link-at-point ()
   "Return the Markdown link surrounding point."
   (let ((position (point))
         found)
@@ -1462,7 +1477,7 @@ TYPE is one of `web', `file', `email', or `image'.  An active
 region is used as the label.  Replace the link at point when one
 is present."
   (interactive
-   (let* ((existing (md-mode--link-at-point))
+   (let* ((existing (md-mode-link-at-point))
           (type (or (plist-get existing :type)
                     (intern
                      (completing-read
@@ -1491,7 +1506,7 @@ is present."
              (read-string "Label: " nil nil default))))
      (list type target label)))
   (md-mode--ensure-mode)
-  (let* ((existing (md-mode--link-at-point))
+  (let* ((existing (md-mode-link-at-point))
          (region (unless existing (md-mode--take-region)))
          (destination
           (pcase type
@@ -1550,7 +1565,7 @@ Work in source and in the rendered view."
   "Open the Markdown or wiki link at point."
   (interactive)
   (md-mode--ensure-mode)
-  (if-let* ((link (md-mode--link-at-point))
+  (if-let* ((link (md-mode-link-at-point))
             (target (plist-get link :target)))
       (cond
        ((string-prefix-p "md-block:" target t)
@@ -1724,7 +1739,7 @@ When the region is active, use its lines as the callout body."
                 (when (and (>= origin begin) (< origin (point)))
                   (list begin (point) (length separator-cells)))))))))))
 
-(defun md-mode--table-line-p ()
+(defun md-mode-table-line-p ()
   "Return non-nil when point is in a Markdown table."
   (and (md-mode--table-bounds) t))
 
@@ -1751,7 +1766,7 @@ When the region is active, use its lines as the callout body."
                 (re-search-forward md-mode--table-row-regexp limit t))
       (let ((begin (match-beginning 0))
             (end (match-end 0)))
-        (when (md-mode--table-line-p)
+        (when (md-mode-table-line-p)
           (set-match-data (list begin end))
           (setq matched t))))
     matched))
