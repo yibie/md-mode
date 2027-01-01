@@ -1,6 +1,8 @@
 # Local Markdown workspace
 
 `C-c /` opens a searchable command menu. A plain slash inserts normally.
+Immediately after `/` at the end of a checkbox task title, `TAB` offers
+[task fields](properties.md#inline-task-controls).
 The workspace is opt-in. Set `md-block-directory` to the directory containing
 your local Markdown notes, never to a home directory or a filesystem root.
 Only regular `.md` notes underneath that directory participate. Nested
@@ -41,8 +43,8 @@ temporary directory, not in your current notes.
 When the reference appears, place point on the excerpt. Press `C-c b s`,
 edit the draft, and press `C-c C-c`. The journal updates without acquiring a
 second copy of the text. Press `C-c b S` to undo. Click the excerpt to visit
-the harbour note. Use `C-c b B` there to see its incoming count. Close this
-trial instance when done.
+the harbour note. Use `C-c b B` there to see its incoming count. Try `C-c b d`
+for the table. Close this trial instance when done.
 
 ## Write and navigate
 
@@ -56,6 +58,11 @@ The following keys follow the `C-c b` prefix and are case-sensitive.
 | `a` | `md-notes-references` | Show incoming references and outgoing destinations. |
 | `p` | `md-property-panel` | Inspect note or block fields. `C-u C-c b p` removes a note property. |
 | `P` | `md-notes-set-property` | Add or change a note property directly. |
+| `D` | `md-property-database` | Query effective properties of notes, headings, blocks or tasks. |
+| `t p` / `t s` / `t d` | `md-task-set-field` | Edit the current task's priority, planned day or deadline. |
+| `T` / `A` / `C` | `md-task-list` / `md-task-agenda` / `md-task-calendar` | Open tasks, agenda or month calendar. |
+| `K` | `md-notes-kanban` | Open a board grouped by a property. |
+| `d` | `md-notes-database` | Browse note properties. Prefix with `C-u` to choose a saved view. |
 | `m` / `w` / `x` | `md-block-mark` / `md-block-copy` / `md-block-move-to` | Select, copy without IDs or move a block. |
 | `l` / `E` | `md-block-insert-link` / `md-block-insert-embed` | Insert a link or standalone embed in source. |
 | `v` | `md-block-toggle-ids` | Show or hide IDs, task property lines and source link markup. Folded links expand at point. |
@@ -103,6 +110,187 @@ Apply and undo verify the source file, the unique target and a digest of the
 reopening the draft. A conflict leaves the draft intact. Copy your proposed
 changes before canceling, refresh with `C-c b g` and reconcile in the source.
 Draft previews are temporary, not an auto-save or recovery mechanism.
+
+## Properties and database
+
+The standard database (`C-c b d`) keeps one row per note. For heading
+and block fields, type declarations, effective values, inline completion
+and tasks, see [Properties and tasks](properties.md). Note properties
+live at the very start of the file, for example:
+
+```yaml
+---
+title: "Harbour notebook"
+status: "draft"
+priority: 2
+---
+```
+
+Use simple letter/underscore-led keys (letters, numbers, hyphens and underscores)
+and single-line values. New values are quoted strings, not executable expressions.
+Existing plain scalars and single/double-quoted strings are readable. Comments
+on their own lines and unrelated fields are preserved.
+
+A property can have several values, written in one line or one per line:
+
+```yaml
+author:
+  - "[[Ann]]"
+  - "[[Bob]]"
+genres: [novel, history]
+```
+
+They appear and are edited as `[[Ann]]; [[Bob]]` (`tags` use commas), and editing
+keeps the way the list was written. A value that itself contains a semicolon can
+only be edited in the source. A link needs no quotes: `author: [[Ann]]` works.
+
+Nested mappings and lists, multiline values, duplicate keys and inline comments
+are not readable. Only that field is left out, but then no property of the note
+is rewritten. A `!` in the table marks such a note; open the source to edit it.
+Unclosed front matter has no properties.
+
+The Note column uses the `title` field, first heading or filename. Other
+fields become columns prefixed with `·`. The Path column disambiguates titles.
+The prefix is only a display label; it is not part of a stored key.
+
+- `s` or a column header sorts **all matches**; repeat to reverse the order.
+  Fully numeric columns sort numerically. Use `[` / `]` for previous / next
+  page (a prefix moves several pages). `md-database-page-size` defaults to 200.
+- `f` chooses a column and a case-insensitive literal substring. Empty input
+  drops this text filter.
+- `F` adds a condition. Choose `=` and an exact field value, a numeric
+  comparison (`<`, `<=`, `>`, `>=`), or `Has tag`. Repeat to narrow results.
+  All conditions and the text filter must match. For example, choose
+  `= / status / draft`, then `>= / priority / 2`. Missing or nonnumeric
+  fields fail numeric tests. `u` removes the last added condition; `c`
+  clears filters without leaving a group. Filtering, sorting and paging
+  do not reread Markdown.
+- `e` edits a property of the selected note; `C-u e` removes it. Changes
+  remain in that note's buffer. Use `RET` to visit, save or undo there.
+- `g` checks for changes, `q` closes the view. A wide table scrolls horizontally.
+
+### Kanban
+
+The local Kanban preview needs the TextUI checkout containing
+`textui-tiles.el` on `load-path` before loading TextUI. No package is
+installed automatically. Older TextUI checkouts can still use the table.
+
+Try three notes with `status: 01 Draft`, `status: 02 In review` and
+`status: 03 Done`. From a note, press `C-c b K` (`md-notes-kanban`) and
+choose `status` or another property. From a table, press `K` to reuse its
+filters, sort, visible fields and grouping. A grouped table skips the
+property prompt. To reopen a saved setup, load its table view and press
+`K`. The board is independent: changing it does not change the table.
+A drill-down is not a filter; the board shows all matching groups.
+
+- One card represents one note, or one object in a scoped table. Its title and up to two other
+  property values are previews, not editable text. The path is a fallback.
+  A missing or empty grouping value goes in **No value**. Only groups
+  with matches appear. Group order follows the summary; numeric prefixes
+  are useful for workflow order under the default alphabetical sort.
+- Use arrow keys or `h j k l` to navigate, click anywhere in a card to
+  select it, and press `RET` to visit the draft. Narrow windows show fewer
+  columns. Moving past the edge reveals adjacent columns.
+- Press `e` to edit any field. Press `m` to set the grouping property.
+  Choose an allowed value or type a new one for an unconstrained field.
+  Relations use `e`. `C-u m` removes the local property. There is no
+  drag-and-drop or manual ordering within a column. A moved note can
+  leave the current filter or group page.
+- A move edits **only the source buffer**. Visit the note and save normally
+  to persist it. `U` restores the last board move's exact original metadata
+  in that same draft. The original buffer must still be live and
+  unchanged since the move. Normal undo is also available in source.
+  Complex front matter, stale content, narrowed notes and read-only
+  sources are not silently rewritten.
+- Use the table's `f`, `F`, `u`, `c` filters and `s` to sort cards across
+  every lane. Press `g` for a fresh inventory and `q` to quit. Refresh a
+  previously opened table after changing a note on the board.
+- Each group has an independent note page (`[` and `]`, default 200
+  notes). Use `C-u [` and `C-u ]` to page through sets of ten groups.
+  Counts include all matches. SQLite decodes at most one page per group;
+  the in-memory backend filters its existing records. Navigation and
+  resizing use cached pages, not additional SQL or file scans.
+
+### Groups and statistics
+
+In the table, press `G` and choose `status` to count notes by status.
+Press `A` and choose `rating` to see how ratings differ across groups.
+The field prompts use property names without the `·` display prefix.
+For the two-note example above, try `status` and `priority`.
+
+- `G` (`md-database-group-by`) groups by one property. Values are exact,
+  case-sensitive strings; for instance, `01` and `1` are distinct. Each
+  note belongs to one group. Missing and empty values share **No value**.
+  A literal value of that name is quoted. Tags in a scalar field are not split.
+- `A` (`md-database-statistics`) chooses one measurement. Without a grouping
+  field, it summarizes **All matches**. `C-u G` removes grouping but keeps
+  the measurement; `C-u A` removes the measurement but keeps grouping.
+- `Notes` counts every matching note. `Numeric` counts only signed integers
+  or decimals used for `Sum`, `Average`, `Min` and `Max`. Missing, empty
+  and nonnumeric values are skipped, not treated as zero. A smaller numeric
+  count is highlighted. For example, `4`, `0` and `pending` give three notes,
+  two numbers, sum 4 and average 2. A dash means no numeric samples.
+  Calculations use ordinary floating-point arithmetic, not exact decimal
+  accounting.
+- `s` or a header sorts the entire summary; `[` / `]` page through groups.
+  A group's statistics always cover **all** its matching notes. The table's
+  original note order and visible columns are kept separately.
+- `RET` or a click on a group opens its notes. Use `e` there to edit a note
+  property, not on a summary row. `b` (`md-database-back`) returns to the
+  summary. Press `b` again for the ordinary table with the same filters.
+  Group changes can move a note out of the current list. Press `g` to
+  refresh after changes outside the table.
+
+Both filters (`f` and `F`) apply before aggregation. SQLite computes the
+summary over saved notes and current draft replacements without decoding
+each note's cells. The memory backend computes the same summary from its
+snapshot. Neither grouping nor sorting edits Markdown.
+
+### Named views
+
+For a reading list, start in the table with `C-c b d`. Press `F` twice:
+choose `= / status / reading`, then `>= / rating / 4`. Press `s` and choose
+`·rating` twice to put the highest numeric ratings first. Press `C`, enter
+`·author,·rating`, then press `V` and name the view `Reading list`. Use
+fields and values present in your notes.
+
+- `C` (`md-database-select-columns`) takes comma-separated column labels
+  in display order. Note always comes first. Choose just `Note` for titles
+  only, or submit empty input to follow all available columns automatically.
+  Hidden columns still participate in filtering and sorting.
+- `V` (`md-database-save-view`) saves the text filter, all conditions,
+  note order, column selection, grouping field, measurement and group
+  order. Opening a group does not add its value to the saved rules.
+  Old views without summary settings still open as ordinary tables.
+  A star beside a saved name
+  means these settings have changed. Only an explicit save updates a view;
+  replacing a name asks for confirmation. Choose another name to save a copy.
+- `v` (`md-database-load-view`) opens a named view or resets the table with
+  **All notes**. Switching discards temporary changes to the rules, never
+  edits to notes. From a note, use `C-u C-c b d` to choose before opening.
+  Plain `C-c b d` always opens the default table.
+- `D` (`md-database-delete-view`) asks for confirmation, removes only the
+  named definition and leaves the current table visible.
+
+Each view starts on the first page of current matches, including unsaved
+drafts. Use `g` for external file changes. A chosen column whose property
+has disappeared stays blank. A filter on that property stays active rather
+than silently showing unrelated notes. Clear filters with `c`.
+
+Both backends use the same definitions. Each canonical note directory has
+its own JSON file in `md-database-view-directory`, by default
+`md-mode/views/` under `user-emacs-directory`. Keep this directory private
+(0700), local, outside your notes and separate from the index. Back it up
+if you want to keep views. Clearing or rebuilding the index does not delete
+them. The file is **not encrypted**: names, field names and filter values
+you explicitly save are readable, even if selected from a draft. Result
+rows, note contents and page positions are not saved. Invalid definitions
+are rejected rather than evaluated or overwritten.
+
+Emacs caches validated definitions by file and view name. Opening a view
+checks the file identity, size and change times first. A replaced, edited
+or deleted file invalidates the cached rules. Saving or deleting a view
+rereads the file before replacement to check for concurrent edits.
 
 ## Shared SQLite index and live notes
 
@@ -169,7 +357,8 @@ and tags are case-sensitive. Note tags combine simple comma- or space-separated
 `(tag "work")` includes `#work/code`, not `#workshop`. See
 [nested tags](properties.md#nested-tags) for object-level filtering.
 A `(links-to "/absolute/note.md")` condition matches sources pointing to that
-file or one of its unambiguous block IDs.
+file or one of its unambiguous block IDs. The table combines conditions
+with AND.
 
 ## Performance and limits
 

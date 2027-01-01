@@ -247,7 +247,16 @@ not load or require `markdown-mode'."
 (autoload 'md-block-undo-embed-edit "md-embed-edit" nil t)
 (autoload 'md-notes-set-property "md-property" nil t)
 (autoload 'md-property-panel "md-property-panel" nil t)
+(autoload 'md-property-database "md-database" nil t)
+(autoload 'md-task-agenda "md-task" nil t)
+(autoload 'md-task-today "md-task" nil t)
+(autoload 'md-task-week "md-task" nil t)
+(autoload 'md-tag-find "md-database" nil t)
+(autoload 'md-task-calendar "md-task" nil t)
+(autoload 'md-task-list "md-task" nil t)
 (autoload 'md-property-check-types "md-property-schema" nil t)
+(autoload 'md-notes-database "md-database" nil t)
+(autoload 'md-notes-kanban "md-database" nil t)
 (autoload 'md-store-refresh "md-store" nil t)
 (autoload 'md-property-refresh-completions "md-store" nil t)
 (autoload 'md-store-clear "md-store" nil t)
@@ -255,6 +264,12 @@ not load or require `markdown-mode'."
 (autoload 'md-export-hard-wrap "md-export" nil t)
 (autoload 'md-export-typst "md-export" nil t)
 (autoload 'md-export-typst-pdf "md-export" nil t)
+
+(defvar-keymap md-mode-task-map
+  :doc "Edit a task directly in its note."
+  "p" #'md-task-set-field
+  "s" #'md-task-set-field
+  "d" #'md-task-set-field)
 
 (defvar-keymap md-mode-block-map
   :doc "Keyboard source block selection, linking, movement and recovery."
@@ -271,6 +286,14 @@ not load or require `markdown-mode'."
   "a" #'md-notes-references
   "p" #'md-property-panel
   "P" #'md-notes-set-property
+  "d" #'md-notes-database
+  "D" #'md-property-database
+  "t" md-mode-task-map
+  "T" #'md-task-list
+  "A" #'md-task-agenda
+  "C" #'md-task-calendar
+  "#" #'md-tag-find
+  "K" #'md-notes-kanban
   "j" #'md-block-jump
   "b" #'md-block-show-backlinks
   "B" #'md-block-backlinks-mode
