@@ -206,7 +206,9 @@
             (should (= 1 (plist-get (md-store-network store) :unresolved)))
             (should-error (md-store-update other) :type 'user-error)
             (make-symbolic-link other target)
-            (should-error (md-store-sync t) :type 'user-error)
+            ;; A symbolic note is left out of the index, not an error.
+            (md-store-sync t)
+            (should (= 1 (plist-get (md-store-network store) :unresolved)))
             (should-error (md-store-update target) :type 'user-error)
             (delete-file target)
             (write-region "New\n" nil target nil 'silent)
