@@ -490,7 +490,28 @@ Set `md-block-directory` to a local collection of `.md` files. Start with the
 | `C-c /` | Find a block, editing or navigation command |
 | `C-c b n` / `C-c b f` | New draft / switch note |
 | `C-c b /` / `C-c b a` | Search text / incoming and outgoing references |
+| `C-c b p` / `C-c b P` | Inspect note or block properties / set one note field |
 | `C-c b s` / `C-c b S` | Edit an embedded block / undo its last applied edit |
+
+Try [typed properties and tasks](docs/properties.md) in a disposable note:
+
+```markdown
+## Reading
+project:: Winter
+
+- [ ] Review the introduction #writing/book/review
+  scheduled:: 2026-12-30
+  time:: 09:00-11:30
+  effort:: 150m
+  deadline:: 2027-01-03
+  priority:: A
+```
+
+For the full panel, press `C-c b p` on the task. Use `TAB` to select a field, `RET` to edit,
+`b` for the block at point and `N` for note front matter. In source, use
+`::` and `M-TAB` on a continuation line after preparing completions.
+Type declarations, defaults, relationships and opt-in inheritance do not
+require putting an ID on every block. Edits stay in the draft until saved.
 
 The [workspace guide](docs/workspace.md) covers shortcuts, supported front
 matter, conflict checks, unsaved edits and navigation in narrow windows.

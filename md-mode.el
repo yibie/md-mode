@@ -33,6 +33,7 @@
 ;;; Code:
 
 (require 'md-block-ids)
+(require 'md-property-inline)
 (require 'md-render)
 (require 'browse-url)
 (require 'cl-lib)
@@ -244,6 +245,9 @@ not load or require `markdown-mode'."
 (autoload 'md-notes-references "md-notes" nil t)
 (autoload 'md-block-edit-embed "md-embed-edit" nil t)
 (autoload 'md-block-undo-embed-edit "md-embed-edit" nil t)
+(autoload 'md-notes-set-property "md-property" nil t)
+(autoload 'md-property-panel "md-property-panel" nil t)
+(autoload 'md-property-check-types "md-property-schema" nil t)
 (autoload 'md-store-refresh "md-store" nil t)
 (autoload 'md-property-refresh-completions "md-store" nil t)
 (autoload 'md-store-clear "md-store" nil t)
@@ -265,6 +269,8 @@ not load or require `markdown-mode'."
   "n" #'md-notes-new
   "/" #'md-notes-search
   "a" #'md-notes-references
+  "p" #'md-property-panel
+  "P" #'md-notes-set-property
   "j" #'md-block-jump
   "b" #'md-block-show-backlinks
   "B" #'md-block-backlinks-mode
@@ -684,7 +690,7 @@ ignored."
         (content (match-string 5)))
     (if (string-empty-p (string-trim content))
         (delete-region (line-beginning-position) (line-end-position))
-      (end-of-line)
+      (goto-char (or (md-task-inline-end) (pos-eol)))
       (insert "\n" indent
               (or bullet
                   (format "%d%s"
@@ -707,7 +713,7 @@ ignored."
             bullet (or (match-string 2) "-")))
     (if (looking-at-p "[ \t]*$")
         (delete-region (line-beginning-position) (line-end-position))
-      (end-of-line)
+      (goto-char (or (md-task-inline-end) (pos-eol)))
       (insert "\n"))
     (insert indent bullet " [ ] ")))
 
@@ -2552,6 +2558,10 @@ buffer current replaces the text to write."
            (+ source-offset (- position run-start))
          0))))
 
+(defun md-mode-source-position ()
+  "Return the source offset at point in either view."
+  (if md-mode--rendered-p (md-mode--source-position-at-point) (point)))
+
 (defun md-mode--render-width ()
   "Return the width available to rendered block widgets."
   (let ((window (get-buffer-window (current-buffer))))
@@ -2697,6 +2707,7 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
   (md-mode--ensure-mode)
   (unless md-mode--rendered-p
     (outline-show-all)
+    (md-property-inline-flush)
     (let ((modified (buffer-modified-p))
           (source (save-restriction
                     (widen)
@@ -2764,7 +2775,8 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
       (md-block-ids-refresh)
       (font-lock-flush)
       (set-buffer-modified-p modified)
-      (md-mode--refresh-toc))))
+      (md-mode--refresh-toc))
+    (md-property-inline-refresh)))
 
 (defun md-mode--before-save ()
   "Restore source for saving and remember the current view.
@@ -2888,7 +2900,8 @@ Reset the pending state on every save, including retries after a failure."
   (md-mode--auto-align-tables)
   (md-mode--fold-initial-front-matter)
   (md-mode--apply-table-clipping)
-  (md-block-ids-setup))
+  (md-block-ids-setup)
+  (md-property-inline-setup))
 
 ;;;###autoload
 (add-to-list 'auto-mode-alist '("\\.md\\'" . md-mode))
