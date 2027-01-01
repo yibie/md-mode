@@ -360,6 +360,8 @@ body is fontified in its mode when HIGHLIGHT is non-nil."
         (when carried
           (add-text-properties panel-end (point) carried))
         (put-text-property start (point) 'md-render-source "")
+        (when (member (downcase language) '("typst" "typ"))
+          (put-text-property start (point) 'md-render-typst-body body))
         ;; A blank body has no text, so its panel newline holds the source.
         (put-text-property header-end (max content-end (1+ header-end))
                            'md-render-source source)

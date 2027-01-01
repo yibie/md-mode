@@ -6,17 +6,28 @@
 ;;; Commentary:
 
 ;; Columns padded with spaces line up only when every character is one or
-;; two cells wide.  Measuring each text as it is drawn lines them up in any
-;; mix of fonts, scripts and sizes.
+;; two cells wide.  Here each text is measured as it is drawn, cut to the
+;; room it has, and followed by a stretch of space that ends at an absolute
+;; position.  Errors therefore never add up along a line, whatever fonts,
+;; scripts and sizes it mixes.
 ;;
 ;; This file knows nothing about Markdown and depends only on Emacs.  Text
 ;; terminals have no pixels to measure; callers keep their own fallback.
 
 ;;; Code:
 
+(require 'cl-lib)
+(require 'seq)
 (require 'subr-x)
+(require 'tabulated-list)
 
 ;;;; Measurement
+
+(defun md-align-window ()
+  "Return a graphical window showing the current buffer, or nil."
+  (when-let* ((window (get-buffer-window (current-buffer) t))
+              ((display-graphic-p (window-frame window))))
+    window))
 
 (defun md-align-pixels (string &optional window face append)
   "Return the width of STRING in pixels, as drawn in the current buffer.
@@ -53,7 +64,21 @@ Buffer, point and undo history are left untouched."
                       (car (window-text-pixel-size window start end 100000)))
                   (delete-region start (+ start (length probe)))))))))))))
 
-;;;; Grapheme clusters
+(defun md-align-unit (&optional window)
+  "Return the pixels of one column of `:align-to' in WINDOW.
+This is the width of a character of the frame, whatever the font or the
+text scale of a buffer."
+  (frame-char-width (and window (window-frame window))))
+
+(defun md-align-scale (&optional window)
+  "Return how many columns one digit of text takes in WINDOW, at least 1.
+It exceeds 1 where the text of the buffer is scaled up."
+  (if (or window (display-graphic-p))
+      (max 1 (/ (md-align-pixels "0000000000" window)
+                (* 10.0 (md-align-unit window))))
+    1))
+
+;;;; Cutting text
 
 (defun md-align--grapheme-end (text start)
   "Return the end of the grapheme cluster of TEXT that begins at START."
@@ -82,6 +107,86 @@ Buffer, point and undo history are left untouched."
       (setq pos (md-align--grapheme-end text pos))
       (push pos ends))
     (nreverse ends)))
+
+(defun md-align-fit (text pixels &optional window)
+  "Return TEXT, cut with an ellipsis where it is wider than PIXELS.
+Measure in WINDOW as `md-align-pixels' does, and keep grapheme clusters
+whole.  At least the ellipsis remains."
+  (if (<= (md-align-pixels text window) pixels)
+      text
+    (let* ((ends (vconcat [0] (md-align-grapheme-ends text 0)))
+           (cut (lambda (i)
+                  (let ((end (aref ends i)))
+                    (concat (substring text 0 end)
+                            (propertize "…" 'face (get-text-property
+                                                   (max 0 (1- end)) 'face text))))))
+           (low 0)
+           (high (- (length ends) 2)))
+      ;; LOW always fits, or is the ellipsis alone.
+      (while (< low high)
+        (let ((middle (/ (+ low high 1) 2)))
+          (if (<= (md-align-pixels (funcall cut middle) window) pixels)
+              (setq low middle)
+            (setq high (1- middle)))))
+      (funcall cut low))))
+
+;;;; Tables of Tabulated List mode
+
+(defun md-align-print-entry (id columns)
+  "Insert the entry ID with its COLUMNS at point.
+Use this as `tabulated-list-printer'.  Unlike the default, which counts
+characters, it cuts and aligns cells by the pixels they take, so wide
+text never pushes the following columns away.  The header line uses the
+same positions.  Leave text terminals and entries with buttons or images
+to `tabulated-list-print-entry'."
+  (let ((window (md-align-window)))
+    (if (and (or window (and (display-graphic-p)
+                             (not (get-buffer-window (current-buffer) t))))
+             (seq-every-p #'stringp columns))
+        (md-align--insert-entry id columns window)
+      (tabulated-list-print-entry id columns))))
+
+(defun md-align--insert-entry (id columns window)
+  "Insert the entry ID with COLUMNS, measured in WINDOW."
+  (let* ((unit (md-align-unit window))
+         (column (max 0 tabulated-list-padding))
+         (beginning (point))
+         (from beginning)
+         (used 0)
+         (last (1- (length tabulated-list-format)))
+         (inhibit-read-only t)
+         previous)
+    (cl-loop
+     for cell across columns
+     for (name width _sort . properties) across tabulated-list-format
+     for n from 0
+     ;; A mark such as % may be wider than its one-column cell.  It has
+     ;; the padding to grow into, and an ellipsis would say nothing.
+     for text = (if (or (= n last) (<= (string-width cell) 1)) cell
+                  (md-align-fit cell (* width unit) window))
+     for padding = (max 1 (- column used))
+     for stop = (if (plist-get properties :right-align)
+                    (- (* (+ column width) unit) (md-align-pixels text window))
+                  (* column unit))
+     do
+     ;; Keep enough spaces for a readable plain copy of the line.
+     (insert (propertize (make-string padding ?\s)
+                         'display `(space :align-to (,stop))))
+     (when previous
+       (put-text-property from (point) 'tabulated-list-column-name previous)
+       (setq from (point)))
+     (setq previous name
+           used (+ used padding (string-width text))
+           column (+ column width (or (plist-get properties :pad-right) 1)))
+     (insert (if (or (string-empty-p text) (get-text-property 0 'help-echo text))
+                 (bidi-string-mark-left-to-right text)
+               (propertize (bidi-string-mark-left-to-right text)
+                           'help-echo (concat name ": " cell)))))
+    (when previous
+      (put-text-property from (point) 'tabulated-list-column-name previous))
+    (insert ?\n)
+    (add-text-properties beginning (point)
+                         `(tabulated-list-id ,id tabulated-list-entry ,columns))))
 
 (provide 'md-align)
 ;;; md-align.el ends here

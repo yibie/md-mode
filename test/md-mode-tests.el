@@ -2389,7 +2389,7 @@ always overstates the usable width."
          (default-directory (file-name-as-directory directory))
          (path "2026-09-29_NATO1969软件工程技术_assets/fig_p064.png")
          (file (expand-file-name path))
-         (source (format "![图 2. 安装步骤](%s)\n" path))
+         (source (format "![图 2. 安装步骤](%s) [原图](%s)\n" path path))
          (image '(image :type png :fake t)))
     (unwind-protect
         (progn
@@ -2398,6 +2398,8 @@ always overstates the usable width."
           (with-temp-buffer
             (insert source)
             (md-mode)
+            (font-lock-ensure)
+            (should (md-mode-tests--has-face-p "安装步骤" 'md-render-link))
             (cl-letf (((symbol-function 'display-graphic-p)
                        (lambda (&rest _) t))
                       ((symbol-function 'image-supported-file-p)
@@ -2410,6 +2412,11 @@ always overstates the usable width."
               (md-mode-render)
               (should (equal (get-text-property (point-min) 'display)
                              image))
+              ;; The alt text's link underline would cross the image.
+              (should (equal (car-safe (get-text-property (point-min) 'face))
+                             '(:underline nil)))
+              (should (keymapp (get-text-property (point-min) 'keymap)))
+              (should (md-mode-tests--has-face-p "原图" 'md-render-link))
               (md-mode-show-source)
               (should (equal (buffer-string) source)))))
       (delete-directory directory t))))

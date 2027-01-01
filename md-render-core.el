@@ -66,6 +66,16 @@
   "Face for Markdown link titles."
   :group 'md-render)
 
+(defface md-render-link-uncreated
+  '((t :inherit md-render-link :slant italic :weight light))
+  "Face for wiki links to names that have no note or concept entry."
+  :group 'md-render)
+
+(defvar md-render-wiki-links nil
+  "Non-nil to render wiki links, bound by `md-mode' around rendering.
+A string names the source file while the buffer itself visits none.
+Other text rendered by this library may use double brackets literally.")
+
 (defface md-render-blockquote
   '((t :inherit font-lock-comment-face))
   "Face for Markdown block quotes."
@@ -226,7 +236,7 @@ its \"-mode\" suffix."
 (defconst md-render--owned-properties
   '(face font-lock-face display wrap-prefix md-render-wrap-prefix
          md-render-line-context md-render-frozen md-render-table-source
-         md-render-source rear-nonsticky)
+         md-render-source md-render-typst-body md-render-formula rear-nonsticky)
   "Text properties that the renderer computes and never carries over.")
 
 (defun md-render--carry-properties (pos)

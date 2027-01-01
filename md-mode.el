@@ -32,6 +32,8 @@
 
 ;;; Code:
 
+(require 'md-block-ids)
+(require 'md-property-inline)
 (require 'md-render)
 (require 'browse-url)
 (require 'cl-lib)
@@ -43,6 +45,9 @@
 (require 'subr-x)
 (require 'text-property-search)
 (require 'textui)
+
+(declare-function md-block-open-link "md-block" (target))
+(declare-function md-store-note-saved "md-store" ())
 
 (defgroup md nil
   "Edit and render Markdown buffers."
@@ -218,6 +223,118 @@ not load or require `markdown-mode'."
   (setq-local truncate-lines t)
   (add-hook 'kill-buffer-hook #'md-mode--toc-detach nil t))
 
+(autoload 'md-block-mark "md-block" nil t)
+(autoload 'md-block-copy "md-block" nil t)
+(autoload 'md-block-add-id "md-block" nil t)
+(autoload 'md-block-insert-link "md-block" nil t)
+(autoload 'md-block-insert-embed "md-embed" nil t)
+(autoload 'md-block-visit-embed "md-embed" nil t)
+(autoload 'md-embed-prepare-render "md-embed")
+(autoload 'md-view-prepare-render "md-view")
+(autoload 'md-view-start "md-view")
+(autoload 'md-view-stop "md-view")
+(autoload 'md-view-insert "md-view" nil t)
+(autoload 'md-block-jump "md-block" nil t)
+(autoload 'md-block-show-backlinks "md-block" nil t)
+(autoload 'md-block-backlinks-mode "md-backlinks" nil t)
+(autoload 'md-block-refresh-backlinks "md-backlinks" nil t)
+(autoload 'md-block-toggle-backlinks "md-backlinks" nil t)
+(autoload 'md-block-visit-backlink "md-backlinks" nil t)
+(autoload 'md-block-move-to "md-block-move" nil t)
+(autoload 'md-block-undo-move "md-block-move" nil t)
+(autoload 'md-notes-command-menu "md-notes" nil t)
+(autoload 'md-notes-switch "md-notes" nil t)
+(autoload 'md-notes-new "md-notes" nil t)
+(autoload 'md-notes-search "md-notes" nil t)
+(autoload 'md-notes-references "md-notes" nil t)
+(autoload 'md-block-edit-embed "md-embed-edit" nil t)
+(autoload 'md-block-undo-embed-edit "md-embed-edit" nil t)
+(autoload 'md-notes-set-property "md-property" nil t)
+(autoload 'md-property-panel "md-property-panel" nil t)
+(autoload 'md-property-database "md-database" nil t)
+(autoload 'md-task-agenda "md-task" nil t)
+(autoload 'md-task-today "md-task" nil t)
+(autoload 'md-task-week "md-task" nil t)
+(autoload 'md-tag-find "md-database" nil t)
+(autoload 'md-task-calendar "md-task" nil t)
+(autoload 'md-task-list "md-task" nil t)
+(autoload 'md-property-check-types "md-property-schema" nil t)
+(autoload 'md-notes-database "md-database" nil t)
+(autoload 'md-wiki-open "md-wiki")
+(autoload 'md-wiki-create "md-wiki" nil t)
+(autoload 'md-wiki-uncreated "md-wiki" nil t)
+(autoload 'md-wiki-mentions "md-wiki" nil t)
+(autoload 'md-wiki-completion-at-point "md-wiki")
+(autoload 'md-notes-kanban "md-database" nil t)
+(autoload 'md-board-mode "md-board" nil t)
+(autoload 'md-board-open "md-board" nil t)
+(autoload 'md-board-add-note "md-board" nil t)
+(autoload 'md-board-add-block "md-board" nil t)
+(autoload 'md-board-insert-note "md-board" nil t)
+(autoload 'md-board-refresh "md-board" nil t)
+(autoload 'md-board-write-relation "md-board-relations" nil t)
+(autoload 'md-board-rename-relation "md-board-relations" nil t)
+(autoload 'md-board-reverse-relation "md-board-relations" nil t)
+(autoload 'md-board-remove-relation "md-board-relations" nil t)
+(autoload 'md-board-detach-relation "md-board-relations" nil t)
+(autoload 'md-board-undo-relation "md-board-relations" nil t)
+(autoload 'md-graph-send-to-board "md-graph" nil t)
+(autoload 'md-notes-graph "md-graph" nil t)
+(autoload 'md-notes-global-graph "md-graph-atlas" nil t)
+(autoload 'md-notes-block-graph "md-graph-atlas" nil t)
+(autoload 'md-graph-focus-block "md-graph-atlas" nil t)
+(autoload 'md-store-refresh "md-store" nil t)
+(autoload 'md-property-refresh-completions "md-store" nil t)
+(autoload 'md-store-clear "md-store" nil t)
+(autoload 'md-block-recover "md-block-move" nil t)
+(autoload 'md-export-hard-wrap "md-export" nil t)
+(autoload 'md-export-typst "md-export" nil t)
+(autoload 'md-export-typst-pdf "md-export" nil t)
+(autoload 'md-act "md-actions" nil t)
+(autoload 'md-embark-mode "md-actions" nil t)
+
+(defvar-keymap md-mode-task-map
+  :doc "Edit a task directly in its note."
+  "p" #'md-task-set-field
+  "s" #'md-task-set-field
+  "d" #'md-task-set-field)
+
+(defvar-keymap md-mode-block-map
+  :doc "Keyboard source block selection, linking, movement and recovery."
+  "m" #'md-block-mark
+  "w" #'md-block-copy
+  "i" #'md-block-add-id
+  "l" #'md-block-insert-link
+  "E" #'md-block-insert-embed
+  "s" #'md-block-edit-embed
+  "S" #'md-block-undo-embed-edit
+  "f" #'md-notes-switch
+  "n" #'md-notes-new
+  "/" #'md-notes-search
+  "a" #'md-notes-references
+  "p" #'md-property-panel
+  "P" #'md-notes-set-property
+  "d" #'md-notes-database
+  "D" #'md-property-database
+  "t" md-mode-task-map
+  "T" #'md-task-list
+  "A" #'md-task-agenda
+  "C" #'md-task-calendar
+  "#" #'md-tag-find
+  "K" #'md-notes-kanban
+  "V" #'md-view-insert
+  "G" #'md-notes-graph
+  "j" #'md-block-jump
+  "b" #'md-block-show-backlinks
+  "B" #'md-block-backlinks-mode
+  "g" #'md-block-refresh-backlinks
+  "e" #'md-block-toggle-backlinks
+  "o" #'md-block-visit-backlink
+  "x" #'md-block-move-to
+  "u" #'md-block-undo-move
+  "r" #'md-block-recover
+  "v" #'md-block-toggle-ids)
+
 (defvar-keymap md-mode-map
   :parent text-mode-map
   "M-RET" #'md-mode-insert-list-item
@@ -251,7 +368,9 @@ not load or require `markdown-mode'."
   "C-c C-l" #'md-mode-insert-link
   "C-c C-i" #'md-mode-insert-image
   "C-c C-s" md-mode-style-map
-  "C-c C-v" #'md-mode-toggle-markup)
+  "C-c C-v" #'md-mode-toggle-markup
+  "C-c b" md-mode-block-map
+  "C-c /" #'md-notes-command-menu)
 
 (defvar-keymap md-render-view-map
   :doc "Keymap active while an `md-mode' buffer shows rendered Markdown."
@@ -624,7 +743,7 @@ ignored."
         (content (match-string 5)))
     (if (string-empty-p (string-trim content))
         (delete-region (line-beginning-position) (line-end-position))
-      (end-of-line)
+      (goto-char (or (md-task-inline-end) (pos-eol)))
       (insert "\n" indent
               (or bullet
                   (format "%d%s"
@@ -647,7 +766,7 @@ ignored."
             bullet (or (match-string 2) "-")))
     (if (looking-at-p "[ \t]*$")
         (delete-region (line-beginning-position) (line-end-position))
-      (end-of-line)
+      (goto-char (or (md-task-inline-end) (pos-eol)))
       (insert "\n"))
     (insert indent bullet " [ ] ")))
 
@@ -1307,13 +1426,15 @@ ignored."
     (goto-char begin)
     (push-mark end nil t)))
 
-(defun md-mode--take-region ()
-  "Delete and return the active region, or nil when none is active."
+(defun md-mode--take-region (&optional whole)
+  "Delete and return the active region, or nil when none is active.
+Leave a hidden block identity at the end of a region within one line in
+place, unless WHOLE is non-nil."
   (when (use-region-p)
-    (let ((text (buffer-substring-no-properties
-                 (region-beginning) (region-end))))
-      (delete-region (region-beginning) (region-end))
-      text)))
+    (let ((begin (region-beginning))
+          (end (if whole (region-end) (md-block-ids-region-end))))
+      (prog1 (buffer-substring-no-properties begin end)
+        (delete-region begin end)))))
 
 (defun md-mode--link-destination (target)
   "Return a Markdown link destination for TARGET."
@@ -1321,7 +1442,7 @@ ignored."
       (format "<%s>" target)
     target))
 
-(defun md-mode--link-at-point ()
+(defun md-mode-link-at-point ()
   "Return the Markdown link surrounding point."
   (let ((position (point))
         found)
@@ -1356,7 +1477,7 @@ TYPE is one of `web', `file', `email', or `image'.  An active
 region is used as the label.  Replace the link at point when one
 is present."
   (interactive
-   (let* ((existing (md-mode--link-at-point))
+   (let* ((existing (md-mode-link-at-point))
           (type (or (plist-get existing :type)
                     (intern
                      (completing-read
@@ -1385,7 +1506,7 @@ is present."
              (read-string "Label: " nil nil default))))
      (list type target label)))
   (md-mode--ensure-mode)
-  (let* ((existing (md-mode--link-at-point))
+  (let* ((existing (md-mode-link-at-point))
          (region (unless existing (md-mode--take-region)))
          (destination
           (pcase type
@@ -1418,6 +1539,21 @@ An active region is used as the alt text."
                           (file-name-base target))))))
   (md-mode-insert-link 'image target alt))
 
+(defun md-mode-wiki-link-at-point ()
+  "Return the text between the brackets of the wiki link at point, or nil.
+Work in source and in the rendered view."
+  (if md-mode--rendered-p
+      (when-let* ((url (md-render-link-url-at-point))
+                  ((string-prefix-p "[[" url)))
+        (substring url 2 -2))
+    (let ((position (point)))
+      (save-excursion
+        (save-match-data
+          (goto-char (pos-bol))
+          (cl-loop while (re-search-forward md-syntax-wiki-regexp (pos-eol) t)
+                   when (<= (match-beginning 0) position (match-end 0))
+                   return (match-string-no-properties 1)))))))
+
 (defun md-mode--mouse-open-at-point (event)
   "Open the Markdown link clicked by mouse EVENT."
   (interactive "e")
@@ -1426,16 +1562,20 @@ An active region is used as the alt text."
 
 ;;;###autoload
 (defun md-mode-open-at-point ()
-  "Open the Markdown link at point."
+  "Open the Markdown or wiki link at point."
   (interactive)
   (md-mode--ensure-mode)
-  (if-let* ((link (md-mode--link-at-point))
+  (if-let* ((link (md-mode-link-at-point))
             (target (plist-get link :target)))
-      (if (string-match-p
-           "\\`[[:alpha:]][[:alnum:]+.-]*:" target)
-          (browse-url target)
-        (find-file (expand-file-name target default-directory)))
-    (user-error "No Markdown link at point")))
+      (cond
+       ((string-prefix-p "md-block:" target t)
+        (require 'md-block)
+        (md-block-open-link target))
+       ((string-match-p "\\`[[:alpha:]][[:alnum:]+.-]*:" target)
+        (browse-url target))
+       (t (find-file (expand-file-name target default-directory))))
+    (md-wiki-open (or (md-mode-wiki-link-at-point)
+                      (user-error "No Markdown link at point")))))
 
 ;;;###autoload
 (defun md-mode-insert-blockquote ()
@@ -1465,7 +1605,7 @@ with optional LANGUAGE."
      (list block
            (and block (read-string "Language (optional): ")))))
   (md-mode--ensure-mode)
-  (let ((text (md-mode--take-region)))
+  (let ((text (md-mode--take-region block)))
     (setq block (or block (and text (string-match-p "\n" text))))
     (if (not block)
         (if text
@@ -1599,7 +1739,7 @@ When the region is active, use its lines as the callout body."
                 (when (and (>= origin begin) (< origin (point)))
                   (list begin (point) (length separator-cells)))))))))))
 
-(defun md-mode--table-line-p ()
+(defun md-mode-table-line-p ()
   "Return non-nil when point is in a Markdown table."
   (and (md-mode--table-bounds) t))
 
@@ -1626,7 +1766,7 @@ When the region is active, use its lines as the callout body."
                 (re-search-forward md-mode--table-row-regexp limit t))
       (let ((begin (match-beginning 0))
             (end (match-end 0)))
-        (when (md-mode--table-line-p)
+        (when (md-mode-table-line-p)
           (set-match-data (list begin end))
           (setq matched t))))
     matched))
@@ -1785,7 +1925,8 @@ Applies to both the edit and the rendered view."
         (put-text-property
          position (1+ position) 'syntax-table
          (string-to-syntax (if opening "< b" "> b")))
-        (setq opening (not opening))))))
+        (setq opening (not opening)))))
+  (md-block-ids-syntax-propertize start end))
 
 (defun md-mode--syntactic-face (state)
   "Return the face for syntactic parse STATE."
@@ -1868,6 +2009,12 @@ Ignore _OLD-LENGTH, the length of the replaced text."
               'mouse-face 'highlight))
      (3 'md-mode-markup nil t)
      (4 'md-mode-markup nil t))
+    (,(concat "\\(\\[\\[\\)" (substring md-syntax-wiki-regexp 4 -4) "\\(\\]\\]\\)")
+     (1 'md-mode-markup)
+     (2 (list 'face (md-render-wiki-face (match-string-no-properties 2))
+              'keymap md-mode--link-map
+              'mouse-face 'highlight))
+     (3 'md-mode-markup))
     ("^[ \t]*>+[ \t]+\\(.+\\)$"
      (1 'md-render-blockquote))
     (md-mode--match-table-header
@@ -2422,6 +2569,18 @@ Reconstruct it from the rendered text when that text was edited."
         (widen)
         (md-render-reconstruct (point-min) (point-max)))))
 
+(defun md-mode-source-string ()
+  "Return the effective source of the whole buffer without changing views.
+Preserve unsaved edits and the exact saved source of an unedited rendering.
+Reject a labeled restriction that prevents reading the whole source."
+  (save-restriction
+    (widen)
+    (when (buffer-narrowed-p)
+      (user-error "A labeled restriction prevents reading the whole source"))
+    (if md-mode--rendered-p
+        (md-mode--current-source)
+      (buffer-substring-no-properties (point-min) (point-max)))))
+
 (defun md-mode--discard-write-buffer ()
   "Kill the current buffer made by `md-mode--annotate-write'.
 Drop its auto-save name first so killing it leaves that file alone."
@@ -2473,6 +2632,10 @@ buffer current replaces the text to write."
        (if source-offset
            (+ source-offset (- position run-start))
          0))))
+
+(defun md-mode-source-position ()
+  "Return the source offset at point in either view."
+  (if md-mode--rendered-p (md-mode--source-position-at-point) (point)))
 
 (defun md-mode--render-width ()
   "Return the width available to rendered block widgets."
@@ -2619,10 +2782,13 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
   (md-mode--ensure-mode)
   (unless md-mode--rendered-p
     (outline-show-all)
+    (md-property-inline-flush)
     (let ((modified (buffer-modified-p))
           (source (save-restriction
                     (widen)
                     (buffer-substring-no-properties (point-min) (point-max))))
+          (origin buffer-file-name)
+          views
           (buffer-undo-list t)
           (inhibit-read-only t)
           ;; Rendering is a view change, not an edit: a nil
@@ -2636,15 +2802,28 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
         (widen)
         (when font-lock-mode
           (font-lock-ensure))
+        ;; The renderer keeps the property that hides identities.
+        ;; Notify display consumers only after the final positions are known.
+        (let ((md-block-ids-updated-hook nil))
+          (md-block-ids-refresh t))
         ;; Track point through markup removal instead of leaving it at
         ;; the renderer's last insertion.  Replaced blocks keep point
         ;; at their start, near the original reading position.
         (save-excursion
           (with-silent-modifications
-            (md-render-replace-markup :force t :defer-tables t)
+            (goto-char (point-min))
+            (when (search-forward "<!-- md-embed -->" nil t)
+              (md-embed-prepare-render))
+            (when (and origin (bound-and-true-p md-block-directory)
+                       (string-search "md-view" source))
+              (setq views (md-view-prepare-render origin)))
+            (let ((md-render-wiki-links (or origin t)))
+              (md-render-replace-markup :force t :defer-tables t))
             (md-mode--attach-table-widgets))))
       (md-mode--keep-source source)
       (md-mode--set-rendered-p t)
+      (when views (md-view-start))
+      (run-hooks 'md-block-ids-updated-hook)
       (md-mode--scale-heading-fallback-font)
       (set-buffer-modified-p modified)
       (md-mode--refresh-toc))))
@@ -2669,15 +2848,18 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
         (setq source-point (md-mode--source-position-at-point))
         (with-silent-modifications
           (let ((source (md-mode--current-source)))
+            (when (featurep 'md-view) (md-view-stop))
             (md-mode--clear-table-widgets)
             (erase-buffer)
             (insert source))
           (md-mode--keep-source nil)))
       (md-mode--set-rendered-p nil)
-      (font-lock-flush)
       (goto-char (min source-point (point-max)))
+      (md-block-ids-refresh)
+      (font-lock-flush)
       (set-buffer-modified-p modified)
-      (md-mode--refresh-toc))))
+      (md-mode--refresh-toc))
+    (md-property-inline-refresh)))
 
 (defun md-mode--before-save ()
   "Restore source for saving and remember the current view.
@@ -2687,6 +2869,7 @@ Reset the pending state on every save, including retries after a failure."
 
 (defun md-mode--after-save ()
   "Restore the rendered view after a successful save."
+  (when (featurep 'md-store) (md-store-note-saved))
   (when md-mode--render-after-save-p
     (setq md-mode--render-after-save-p nil)
     (md-mode-render)))
@@ -2799,7 +2982,9 @@ Reset the pending state on every save, including retries after a failure."
   (jit-lock-register #'md-mode--truncate-tables-in-region)
   (md-mode--auto-align-tables)
   (md-mode--fold-initial-front-matter)
-  (md-mode--apply-table-clipping))
+  (md-mode--apply-table-clipping)
+  (md-block-ids-setup)
+  (md-property-inline-setup))
 
 ;;;###autoload
 (add-to-list 'auto-mode-alist '("\\.md\\'" . md-mode))
