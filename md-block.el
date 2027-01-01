@@ -27,8 +27,9 @@
 
 (defcustom md-block-directory nil
   "Local directory containing eligible .md files, or nil to disable.
-Subdirectories are included.  Symbolic links are never followed.  Set this
-explicitly; commands never infer a note directory from the current file."
+Subdirectories are included.  Symbolic links and names that start with a
+dot are left out.  Set this explicitly; commands never infer a note
+directory from the current file."
   :type '(choice (const :tag "Disabled" nil) directory)
   :group 'md-block)
 
@@ -56,37 +57,29 @@ With EXISTING, reject missing files and multiply linked files as well."
                  (string-prefix-p base file)
                  (file-in-directory-p file root)
                  (equal canonical (file-truename file))
-                 (not (file-symlink-p file)))
-      (user-error "Note is outside the root, symbolic, or not .md: %s" file))
+                 (not (file-symlink-p file))
+                 (not (string-match-p "\\(?:\\`\\|/\\)\\."
+                                      (file-relative-name canonical root))))
+      (user-error "Note is outside the root, symbolic, hidden or not .md: %s"
+                  file))
     (when existing
       (unless (and (file-regular-p file)
                    (= 1 (file-attribute-link-number (file-attributes file))))
         (user-error "Note is missing, nonregular, or hard-linked: %s" file)))
     canonical))
 
-(defun md-block--live-lock-p (file live)
-  "Recognize FILE only as an Emacs lock link for a note listed in LIVE."
-  (let ((name (file-name-nondirectory file)))
-    (and live (string-prefix-p ".#" name)
-         (assoc (expand-file-name (substring name 2) (file-name-directory file))
-                live)
-         (string-match-p "\\`[^/]+@[^/]+\\.[0-9]+\\(?::[0-9]+\\)?\\'"
-                         (or (file-symlink-p file) "")))))
-
-(defun md-block--files (&optional live)
-  "Enumerate eligible notes without following symbolic links.
-With a LIVE alist, ignore the lock links of those exact open notes.
-Report traversal and read failures instead of returning incomplete data."
+(defun md-block--files ()
+  "Enumerate eligible notes below the root.
+Like Obsidian, leave out files and directories whose names start with a
+dot, such as \".trash\" and the lock files of Emacs.  Leave out symbolic
+links too, and never follow them.  Report traversal and read failures
+instead of returning incomplete data."
   (let ((pending (list (md-block--root))) files)
     (condition-case failure
         (while pending
-          (dolist (file (directory-files (pop pending) t
-                                         directory-files-no-dot-files-regexp))
+          (dolist (file (directory-files (pop pending) t "\\`[^.]"))
             (cond
-             ((file-symlink-p file)
-              (when (and (string-suffix-p ".md" file)
-                         (not (md-block--live-lock-p file live)))
-                (user-error "Symbolic note excluded; search incomplete: %s" file)))
+             ((file-symlink-p file))
              ((file-directory-p file) (push file pending))
              ((string-suffix-p ".md" file)
               (unless (and (file-regular-p file) (file-readable-p file)
@@ -110,14 +103,17 @@ Report traversal and read failures instead of returning incomplete data."
       (buffer-substring-no-properties (point-min) (point-max)))))
 
 (defun md-block--live-notes ()
-  "Return an alist of eligible open files and their unique source buffers."
+  "Return an alist of eligible open files and their unique source buffers.
+Leave out the notes that `md-block--files' would leave out."
   (let ((root (md-block--root)) result)
     (dolist (buffer (buffer-list))
       (when-let* ((file (buffer-file-name buffer))
                   ((not (file-remote-p file)))
                   ((string-suffix-p ".md" file))
-                  ((file-in-directory-p file root)))
-        (setq file (md-block--file file))
+                  ((file-in-directory-p file root))
+                  (file (condition-case nil
+                            (md-block--file file)
+                          (user-error nil))))
         (when (assoc file result)
           (user-error "Multiple live buffers visit %s; search is ambiguous" file))
         (push (cons file buffer) result)))
@@ -165,7 +161,7 @@ verification belongs to callers.  Decoded data is local to this query.
 Overlay all open notes, including unsaved notes absent from disk results.
 Return (FILE . SOURCE) entries; reject any partial read or grep failure."
   (let* ((live (md-block--live-notes))
-         (files (md-block--files live))
+         (files (md-block--files))
          (candidates (unless patterns (copy-sequence files)))
          decoded result)
     (when patterns

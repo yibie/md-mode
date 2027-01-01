@@ -68,6 +68,40 @@
     (should (= 1 (region-beginning)))
     (should (> (region-end) 5))))
 
+(ert-deftest md-workspace-leaves-out-hidden-and-symbolic-notes ()
+  (md-block-tests--notes '(("a.md" . "# A\n\n[[b]] [[gone]] [[link]]\n"))
+    (let ((outside (make-temp-file (expand-file-name "../elsewhere-") t)))
+      (unwind-protect
+          (progn
+            (dolist (name '("sub/b.md" ".trash/gone.md" "sub/.hidden.md"
+                            ".obsidian/plugins/x/README.md"))
+              (make-directory (file-name-directory (expand-file-name name)) t)
+              (write-region "# Gone\n\n[[a]]\n" nil (expand-file-name name)
+                            nil 'silent))
+            (write-region "# Out\n" nil (expand-file-name "out.md" outside)
+                          nil 'silent)
+            (make-symbolic-link (expand-file-name "sub/b.md")
+                                (expand-file-name "link.md"))
+            (make-symbolic-link outside (expand-file-name "linked"))
+            (should (equal (mapcar #'car (md-notes--paths))
+                           '("a.md" "sub/b.md")))
+            (let ((store (md-store-sync t)))
+              ;; Only the visible note counts as linking to a.md.
+              (should (equal (md-store-query
+                              store (list 'links-to (expand-file-name "a.md")))
+                             (list (expand-file-name "sub/b.md"))))
+              ;; Only the two names without a visible note stay unresolved.
+              (should (= 2 (plist-get (md-store-network store) :unresolved))))
+            ;; Opening such a file does not add it or break the index.
+            (dolist (name '(".trash/gone.md" "link.md"))
+              (push (find-file-noselect (expand-file-name name)) buffers))
+            (should (equal (mapcar #'car (md-notes--paths))
+                           '("a.md" "sub/b.md")))
+            (md-store-sync t)
+            (with-current-buffer (car buffers)
+              (should-error (md-notes-references) :type 'user-error)))
+        (delete-directory outside t)))))
+
 (ert-deftest md-workspace-new-note-is-an-unsaved-draft ()
   (md-backlinks-tests--with "Note\n"
     (dolist (bad '("../escape" "sub/note" ".hidden" "links" "/tmp/test"))

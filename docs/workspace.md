@@ -6,7 +6,8 @@ Immediately after `/` at the end of a checkbox task title, `TAB` offers
 The workspace is opt-in. Set `md-block-directory` to the directory containing
 your local Markdown notes, never to a home directory or a filesystem root.
 Only regular `.md` notes underneath that directory participate. Nested
-directories are included. No service, external database or persistent search
+directories are included. As in Obsidian, names that start with a dot, such as
+`.trash` and `.obsidian`, are left out, and so are symbolic links. No service, external database or persistent search
 index is required.
 
 ## Try it without your notes

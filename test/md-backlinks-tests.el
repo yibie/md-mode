@@ -283,8 +283,9 @@
                         (expand-file-name "symlink.md"))
     (md-block-refresh-backlinks)
     (md-backlinks-tests--wait)
-    (should (string-match-p "Symbolic note" md-backlinks--error))
-    (should-not (md-backlinks-tests--labels))))
+    ;; A symbolic note is left out, and the rest is still scanned.
+    (should-not md-backlinks--error)
+    (should (= (length (md-backlinks-tests--labels)) 1))))
 
 (provide 'md-backlinks-tests)
 ;;; md-backlinks-tests.el ends here

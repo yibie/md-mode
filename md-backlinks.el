@@ -104,7 +104,7 @@
          (targets (make-hash-table :test #'equal))
          (embeds (make-hash-table :test #'equal))
          (files (or (plist-get request :only)
-                    (delete-dups (append (md-block--files live)
+                    (delete-dups (append (md-block--files)
                                          (mapcar #'car live)))))
          records)
     (dolist (id (plist-get request :ids)) (puthash id t targets))

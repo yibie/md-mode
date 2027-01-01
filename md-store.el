@@ -249,7 +249,7 @@ If FULL, enumerate the root too.  Never publish a partially read batch."
          (buffers (make-hash-table :test #'equal))
          (notes (md-store-notes store))
          (seen (and full (make-hash-table :test #'equal)))
-         (paths (if full (md-block--files live)
+         (paths (if full (md-block--files)
                   (append (when file (list file)) (md-store-dirty store)
                           (md-store-previous-live store) nil)))
          changes deleted)
@@ -698,7 +698,7 @@ FORCE is t for a rebuild or a single file to reread."
   (let* ((db (md-store-db store))
          (live (md-block--live-notes))
          (open (mapcar #'car live))
-         (paths (if full (md-block--files (or md-store--worker-live live))
+         (paths (if full (md-block--files)
                   (delete-dups (append open (md-store-previous-live store)
                                        (md-store-dirty store) md-store--pending-saves
                                        (when (stringp force) (list force))))))
