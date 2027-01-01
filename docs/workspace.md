@@ -749,6 +749,64 @@ fragment. File fragments are grouped at the note level. Images, code examples,
 URLs and unsupported structures are not treated as edges. Missing,
 out-of-root or ambiguous targets never produce guessed jumps.
 
+## Board relationships
+
+The [optional excali-mode bridge](../README.md#whiteboard-references-optional)
+lets you turn a drawing into a Markdown property. It does not turn the
+graph into a drawing editor. Draw a single-headed arrow between two
+different Markdown reference cards, then select the arrow or its label.
+Use `M-x md-act` or Embark. No action runs automatically when you open,
+save or edit a drawing.
+
+| Action | Command | Effect after confirmation |
+| --- | --- | --- |
+| Create knowledge relation | `md-board-write-relation` | Add a new field on the card at the tail. |
+| Rename relation | `md-board-rename-relation` | Rename the field and the visible arrow label. |
+| Reverse relation | `md-board-reverse-relation` | Move the field to the other owner, rebuild the link and swap arrowheads. |
+| Remove relation from Markdown | `md-board-remove-relation` | Delete the checked field. Keep the arrow and its label. |
+| Detach arrow only | `md-board-detach-relation` | Clear only the drawing's association, even if the field has drifted. |
+| Undo last relation edit | `md-board-undo-relation` | Restore both the last drawing step and the affected drafts. |
+
+The prompt offers field names from existing links and the owner's schema.
+Review the file, owner line and proposed field edits. Creating, renaming
+and reversing require a **vacant** destination field. No existing value is
+overwritten, adopted or appended to, even for `nodes`. Fields with a
+declared type must be `node` or `nodes` and accept the target. Type
+selectors, title, tags and built-in task keys are reserved. Ambiguous IDs,
+stale sources, conflicting schemas and unsupported owners stop the edit.
+If either side of a reversal fails, both draft changes are rolled back.
+
+A block owner uses `浇灌:: [香草菜园](md-block:mb-…)` under its first line.
+A note owner uses simple front matter, for example:
+
+```yaml
+---
+浇灌: "[香草菜园](garden.md)"
+---
+```
+
+Note targets use relative, URL-encoded paths; block targets use existing
+persistent IDs. The same links work when typed by hand. For front matter,
+only a whole, literal link in a supported field counts. A comment, prose
+containing a link, complex YAML or a title is not a relationship. Note
+fields contribute to the note graph and references, not a fabricated
+source block. A block target also receives a backlink. Use the block
+graph for block-to-block links, including within one file.
+
+Markdown is authoritative. The effective index sees unsaved fields;
+they reach the persistent SQLite cache only from saved Markdown. Refresh
+an open graph, database or backlinks view to see the current snapshot.
+Save each changed note and the drawing separately. An arrow stores its
+visible label and an opaque check value, not a copy of the property value.
+If you change a field, label or endpoint independently, the board will
+not guess how to reconcile it. Inspect the source or detach the arrow.
+
+Coordinated undo is available for the latest confirmed field change on
+this live board, before saving the drafts or changing the scene or either
+source. Reopening the board or disabling `md-board-mode` clears it.
+Normal undo belongs to its own editor: undoing or deleting a drawing
+element never deletes a Markdown field.
+
 ## Performance and limits
 
 The visual reference worker runs in a separate local Emacs. It reads effective

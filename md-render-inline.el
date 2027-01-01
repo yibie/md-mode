@@ -326,6 +326,12 @@ Their URL is the original markup.  An uncreated name looks different."
   "Return the URL of the rendered link at POS, or at point."
   (get-text-property (or pos (point)) 'md-render-url))
 
+(defun md-render-open-link-at-point ()
+  "Open the rendered link at point using the same rules as a click."
+  (interactive)
+  (md-render--open-link (or (md-render-link-url-at-point)
+                            (user-error "No rendered link at point"))))
+
 ;;;; Opening links
 
 (defun md-render--parse-local-link (url)

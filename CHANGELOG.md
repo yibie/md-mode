@@ -4,6 +4,10 @@
 
 ### Added
 
+- Show notes and blocks as cards on an excali-mode whiteboard, and turn a
+  drawn arrow into a Markdown property only after confirmation.
+- `md-act` offers the actions of the objects at point; `md-embark-mode` gives
+  them to Embark.
 - Read `[[wiki links]]` and resolve them like Obsidian. Names may stay
   uncreated: list them by use with `md-wiki-uncreated`, and create one or many
   as headings of a single concept note. Complete, open, render and export them,
