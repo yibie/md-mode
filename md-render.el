@@ -90,10 +90,11 @@ DEFER-TABLES, tables keep their styled source so that a
       (save-restriction
         (narrow-to-region start (point-max))
         (md-render--clear-layout-state)
-        (let* ((context (md-render-context))
+        (let* ((context (md-render--hide-comments (md-render-context)))
                (source-ranges (md-render-sort-ranges
                                (md-render--block-ranges
-                                (alist-get :source-blocks context))))
+                                (alist-get :source-blocks context))
+                               (alist-get :comments context)))
                (results (when md-render-render-functions
                           (md-render--run-render-functions context)))
                (avoid-ranges (md-render-sort-ranges
@@ -110,6 +111,7 @@ DEFER-TABLES, tables keep their styled source so that a
                                         source-ranges)
           (md-render--style-links avoid-ranges)
           (md-render--style-wiki-links avoid-ranges)
+          (md-render--style-footnotes avoid-ranges)
           (when render-images
             (md-render--style-images avoid-ranges image-cache-directory)
             (md-render--style-image-paths avoid-ranges))

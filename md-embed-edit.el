@@ -48,7 +48,7 @@
                 first))
          (prefix (pcase kind
                    ('heading "^#+[ \t]+")
-                   ('task "^ *[-*+] +\\[[ xX]\\] +")
+                   ('task (concat "^ *[-*+] +" md-syntax-task-box-regexp))
                    ('item "^ *[-*+] +"))))
     (unless (and (plist-get node :safe)
                  (string-match md-syntax-block-id-regexp first))

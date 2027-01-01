@@ -28,6 +28,7 @@
 
 (require 'cl-lib)
 (require 'subr-x)
+(require 'md-render-inline)
 (require 'md-syntax)
 
 (defvar md-mode--rendered-p)
@@ -326,6 +327,27 @@ Notes are not exported together, so there is nothing to link to."
     (insert (replace-regexp-in-string "[][\\`*_~<>$^|#@]" "\\\\\\&"
                                       (md-syntax-wiki-label content)))))
 
+(defun md-export--convert-note-syntax ()
+  "Remove comments and turn highlights into spans that Pandoc knows."
+  (pcase-dolist (`(,begin . ,end)
+                 (nreverse (md-render-comment-ranges (md-render-context))))
+    (delete-region begin end))
+  (let ((code (md-render-code-ranges (md-render-context))))
+    (goto-char (or (md-render-front-matter-end) (point-min)))
+    (while (re-search-forward md-render-highlight-regexp nil t)
+      (let ((begin (match-beginning 1))
+            (end (match-end 1)))
+        (if (or (md-render-in-avoid-range-p begin (1+ begin) code)
+                (md-render-in-avoid-range-p (1- end) end code))
+            (goto-char (+ begin 2))
+          (goto-char end)
+          (delete-char -2)
+          (insert "]{.mark}")
+          (save-excursion
+            (goto-char begin)
+            (delete-char 2)
+            (insert "[")))))))
+
 (defun md-export--hard-wrap (column)
   "Remove identities and wrap plain paragraphs of the source at COLUMN."
   (md-export--remove-ids)
@@ -426,6 +448,7 @@ Disable raw input so Markdown examples cannot inject raw Typst directives."
     (with-temp-buffer
       (insert source)
       (md-export--remove-ids)
+      (md-export--convert-note-syntax)
       (md-export--unlink-names)
       (md-export-typst-string (buffer-string)))))
 

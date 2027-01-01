@@ -43,15 +43,18 @@
 The original Markdown is stored on the new text unless the character at
 START already carried a stored source.  Markers at START stay before
 the new text and markers at END stay after it."
-  (let ((source (unless (get-text-property start 'md-render-source)
-                  (md-render-reconstruct start end))))
+  (let* ((outer (get-text-property start 'md-render-source))
+         (source (unless outer (md-render-reconstruct start end))))
     (goto-char start)
     ;; Deleting first would move a marker at END before the new text, so
     ;; an adjacent code span would swallow it.
     (insert text)
     (delete-region (point) (+ (point) (- end start)))
-    (when source
-      (put-text-property start (point) 'md-render-source source))
+    (cond
+     (source (put-text-property start (point) 'md-render-source source))
+     ;; New text inside a heading still belongs to the heading's source.
+     ((not (get-text-property 0 'md-render-source text))
+      (put-text-property start (point) 'md-render-source outer)))
     (point)))
 
 (defun md-render--rewrite-matches (matcher group avoid-ranges function)
@@ -82,6 +85,13 @@ past the markup.  Return non-nil when FUNCTION rewrote anything."
     changed))
 
 ;;;; Emphasis
+
+(defconst md-render-highlight-regexp
+  (concat "\\(?:^\\|[^=\\\\_a-zA-Z0-9]\\)"
+          "\\(==\\([^= \t\n]\\(?:[^\n]*?[^= \t\n]\\)??\\)==\\)\\(?:[^=]\\|$\\)")
+  "Regexp for highlighted text.
+Group 1 spans the markup and group 2 the text.  An \"==\" after an ASCII
+word is taken for an operator.")
 
 (defconst md-render--emphasis-rules
   '((italic
@@ -136,15 +146,18 @@ AVOID-RANGES contains spans handled separately, such as inline code."
 
 (defun md-render--emphasize (regexp face avoid-ranges)
   "Replace each REGEXP match with its inner text in FACE.
-Matches inside AVOID-RANGES are skipped.  Return non-nil on change."
+Matches inside AVOID-RANGES are skipped, and so are those with only one
+delimiter in such a range.  Return non-nil on change."
   (md-render--rewrite-matches
    regexp 1 avoid-ranges
    (lambda ()
      (let* ((start (match-beginning 1))
             (end (match-end 1))
             (inner (match-string 2)))
-       (if (and (string-search "\n" inner)
-                (not (md-render--wrapped-bold-p start end avoid-ranges)))
+       (if (or (and (string-search "\n" inner)
+                    (not (md-render--wrapped-bold-p start end avoid-ranges)))
+               (md-render-in-avoid-range-p start (1+ start) avoid-ranges)
+               (md-render-in-avoid-range-p (1- end) end avoid-ranges))
            (cons 'resume (+ start 2))
          (setq end (md-render--replace-markup start end inner))
          (add-face-text-property start end face)
@@ -153,15 +166,19 @@ Matches inside AVOID-RANGES are skipped.  Return non-nil on change."
 (defun md-render--style-emphasis (avoid-ranges)
   "Render emphasis until a full round changes nothing.
 Matches inside AVOID-RANGES are skipped.  Each round runs the italic,
-bold and strikethrough passes in turn, so nested delimiters peel off
-one layer per round."
+bold, strikethrough and highlight passes in turn, so nested delimiters
+peel off one layer per round."
   (let ((changed t))
     (while changed
       (setq changed nil)
       (pcase-dolist (`(,_pass . ,rules) md-render--emphasis-rules)
         (pcase-dolist (`(,regexp . ,face) rules)
           (when (md-render--emphasize regexp face avoid-ranges)
-            (setq changed t)))))))
+            (setq changed t))))
+      (when (and md-render-wiki-links
+                 (md-render--emphasize md-render-highlight-regexp
+                                       'md-render-highlight avoid-ranges))
+        (setq changed t)))))
 
 ;;;; Headings
 
@@ -171,7 +188,15 @@ one layer per round."
 
 (defun md-render--mark-heading (start end level)
   "Give the heading title from START to END its LEVEL face and context."
-  (let ((face (md-render--header-face level)))
+  (let ((face (md-render--header-face level))
+        (pos start))
+    ;; Two copies of the face around another one would scale the text twice.
+    (while (< pos end)
+      (let ((faces (get-text-property pos 'face))
+            (next (next-single-property-change pos 'face nil end)))
+        (when (and (consp faces) (memq face faces))
+          (put-text-property pos next 'face (remq face faces)))
+        (setq pos next)))
     (add-face-text-property start end face)
     (put-text-property start end 'md-render-line-context
                        (list :kind 'heading :level level :face face))))
@@ -310,6 +335,59 @@ Their URL is the original markup.  An uncreated name looks different."
                        mouse-face highlight
                        md-render-url ,url))
              end)))))))
+
+;;;; Footnotes
+
+(defun md-render--footnote-definitions (avoid-ranges)
+  "Return the names of the footnotes defined outside AVOID-RANGES."
+  (let (names)
+    (goto-char (point-min))
+    (while (re-search-forward (concat "^ \\{0,3\\}" md-syntax-footnote-regexp ":")
+                              nil t)
+      (unless (md-render-in-avoid-range-p
+               (match-beginning 0) (match-end 0) avoid-ranges)
+        (push (match-string-no-properties 1) names)))
+    names))
+
+(defun md-render--style-footnotes (avoid-ranges)
+  "Render footnote marks and inline footnotes outside AVOID-RANGES.
+A reference leads to its definition and a definition to its first
+reference.  A reference without a definition stays literal."
+  (when md-render-wiki-links
+    (let ((names (md-render--footnote-definitions avoid-ranges)))
+      (md-render--rewrite-matches
+       ;; An inline footnote follows text; "^[a-z]" alone is no footnote.
+       (concat md-syntax-footnote-regexp
+               "\\|[^][ \t\n\\\\]\\(\\^\\(\\[[^]\n]+\\]\\)\\)")
+       0 avoid-ranges
+       (lambda ()
+         (let ((name (match-string-no-properties 1))
+               (start (or (match-beginning 2) (match-beginning 0)))
+               (end (match-end 0)))
+           (cond
+            ((or (get-text-property start 'md-render-frozen)
+                 (eq (char-before start) ?\\))
+             nil)
+            ((null name)
+             (setq end (md-render--replace-markup start end (match-string 3)))
+             (add-face-text-property start end 'md-render-footnote)
+             end)
+            ((member name names)
+             (let ((target (concat "[^" name "]"
+                                   (and (md-syntax-footnote-definition-p start end)
+                                        ":"))))
+               (setq end (md-render--replace-markup
+                          start end
+                          ;; Drop the caret but keep the text properties.
+                          (concat (buffer-substring start (1+ start))
+                                  (buffer-substring (+ start 2) end))))
+               (add-face-text-property start end 'md-render-footnote)
+               (add-text-properties
+                start end
+                `(keymap ,(md-render--link-map target)
+                         mouse-face highlight
+                         md-render-url ,target))
+               end)))))))))
 
 (defun md-render--link-map (url)
   "Return a keymap that opens URL."
