@@ -262,7 +262,10 @@ with a leading `!', whose label may be empty."
    (md-render--link-markup-regexp) 0 avoid-ranges
    (lambda ()
      (let ((start (match-beginning 0)))
-       (unless (eq (char-before start) ?!)
+       ;; Replacing an inline code span can collapse its old range
+       ;; markers.  Its literal contents must not become link targets.
+       (unless (or (eq (char-before start) ?!)
+                   (get-text-property start 'md-render-frozen))
          (let* ((url (md-render--link-markup-url))
                 (end (md-render--replace-markup
                       start (match-end 0) (match-string 1))))
@@ -346,10 +349,15 @@ visited, at the linked line when URL names one."
          (forward-line (1- line))))
      t)))
 
+(declare-function md-block-open-link "md-block" (target))
+
 (defun md-render--open-link (url)
   "Open URL inside Emacs when it is local, else with `browse-url'."
-  (unless (md-render--open-local-link url)
-    (browse-url url)))
+  (cond
+   ((string-prefix-p "md-block:" url t)
+    (require 'md-block)
+    (md-block-open-link url))
+   ((not (md-render--open-local-link url)) (browse-url url))))
 
 (provide 'md-render-inline)
 ;;; md-render-inline.el ends here
