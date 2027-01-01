@@ -267,7 +267,8 @@ block ID visibility. Reopen the note after changing display options.
 ## TODO, agenda and calendar
 
 Use unordered Markdown checkboxes. Completion is the source `[ ]` / `[x]`
-itself, not a duplicate status field. `scheduled` is the intended work day;
+itself, not a duplicate status field. A canceled task, `[-]`, also counts as
+complete; other states such as `[/]` are open. `scheduled` is the intended work day;
 `deadline` is the due day. They create **separate occurrences**, even on
 the same day. `priority` defaults to a choice of A, B or C when edited.
 Task-specific schema declarations can supply their own definitions.

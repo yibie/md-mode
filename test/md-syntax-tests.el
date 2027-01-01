@@ -64,11 +64,12 @@
 (ert-deftest md-syntax-matches-md-mode-line-syntax ()
   (md-syntax-tests-with
       (concat "#\n#tag\n####### seven\n# \n    # deep\n# closed #\n"
-              "- [ ]tight\n+ [x] plus\n* [ ] star\n- [y] no\n[ ] no\n")
+              "- [ ]tight\n+ [x] plus\n* [ ] star\n- [/] half\n"
+              "- [/]no\n- [1] no\n- [y](no)\n[ ] no\n")
     (should (equal (md-syntax-tests-values :title 'heading)
                    '("" "deep" "closed #")))
     (should (equal (md-syntax-tests-values :text 'task)
-                   '("tight" "plus" "star")))))
+                   '("tight" "plus" "star" "half")))))
 
 ;;;; Front matter
 

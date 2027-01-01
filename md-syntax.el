@@ -46,7 +46,8 @@
 ;; its own line only, not its section.  Further properties by type:
 ;;
 ;;   heading   :level (1 to 6) and :title
-;;   task      :done (t or nil) and :text, the rest of the task's line
+;;   task      :done (t or nil), see `md-syntax-task-done-p', and :text,
+;;             the rest of the task's line
 ;;   fence     :language, the first word after the opening backticks as
 ;;             written, or nil; and :closed (t or nil)
 ;;
@@ -66,12 +67,28 @@
 ;; Heading and task lines are matched as `md-mode' matches them, so a list
 ;; item that starts with a link such as "[x](url)" is a task.  Unlike
 ;; its heading commands, lines inside front matter are never headings.
+;; `md-syntax-task-state-regexp' tells which characters a checkbox may hold.
 
 ;;; Code:
 
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
+
+(defconst md-syntax-task-state-regexp "[^][0-9\\\t\n]"
+  "Regexp for the character in a checkbox, such as a space, \"x\" or \"/\".
+Like Obsidian, allow custom states.  Leave out digits, because a list of
+references starts its items with \"[1]\".")
+
+(defconst md-syntax-task-box-regexp
+  (concat "\\[" md-syntax-task-state-regexp "\\] +")
+  "Regexp for a checkbox and the spaces before the text of its task.")
+
+(defun md-syntax-task-done-p (state)
+  "Return non-nil if the checkbox character STATE closes its task.
+These are \"x\" and \"-\", which means canceled.  Tasks in any other state
+are open."
+  (and (member state '("x" "X" "-")) t))
 
 (defconst md-syntax--line-regexp
   (concat "^[ \t]*\\(?:"
@@ -80,7 +97,9 @@
           ;; 3: heading marker.
           "\\|\\(#\\{1,6\\}\\)[ \t]+"
           ;; 4: task state.
-          "\\|\\(?:[-+*]\\|[0-9]+[.)]\\)[ \t]+\\[\\([ xX]\\)\\]"
+          "\\|\\(?:[-+*]\\|[0-9]+[.)]\\)[ \t]+\\[\\(?:\\(?4:[ xX]\\)\\]"
+          ;; A custom state needs text after it: "[a](url)" is a link.
+          "\\|\\(?4:" md-syntax-task-state-regexp "\\)\\]\\(?:[ \t]\\|$\\)\\)"
           "\\)")
   "Regexp matching the first line of a fence, heading or task.")
 
@@ -151,7 +170,8 @@ Point and match data are not preserved."
           (forward-line 1))
          (t
           (setq properties
-                (list :type 'task :done (not (equal state " ")) :text rest))
+                (list :type 'task :done (md-syntax-task-done-p state)
+                      :text rest))
           (forward-line 1)))
         (let ((node (append properties
                             (list :begin begin :end (point)
@@ -260,6 +280,46 @@ backticks are literal Markdown, not code delimiters."
       (when (< start end) (push (cons start end) spans))
       (nreverse spans))))
 
+(defconst md-syntax-footnote-regexp "\\[\\^\\([^]^[ \t\n]+\\)\\]"
+  "Regexp for a footnote reference, or the start of a definition.
+Group 1 is the name of the footnote.")
+
+(defun md-syntax-footnote-definition-p (begin end)
+  "Return non-nil if the footnote markup from BEGIN to END opens a definition."
+  (and (eq (char-after end) ?:)
+       (save-excursion
+         (goto-char begin)
+         (skip-chars-backward " ")
+         (and (bolp) (<= (- begin (point)) 3)))))
+
+(defun md-syntax-footnotes ()
+  "Return the footnote marks of the source buffer in order.
+Each is (TARGET BEGIN END).  TARGET is \"[^name]\" for a reference and
+\"[^name]:\" for a definition.  Leave out code and front matter."
+  (let ((skip (seq-filter (lambda (node)
+                            (memq (plist-get node :type) '(fence front-matter)))
+                          (md-syntax-nodes)))
+        marks)
+    (save-excursion
+      (goto-char (point-min))
+      (while (re-search-forward md-syntax-footnote-regexp nil t)
+        (let ((begin (match-beginning 0))
+              (end (match-end 0))
+              (mark (match-string-no-properties 0)))
+          (while (and skip (<= (plist-get (car skip) :end) begin))
+            (pop skip))
+          (cond
+           ((and skip (<= (plist-get (car skip) :begin) begin))
+            (goto-char (plist-get (car skip) :end)))
+           ((save-match-data
+              (seq-some (lambda (span) (<= (car span) begin end (cdr span)))
+                        (md-syntax-inline-spans (pos-bol) (pos-eol))))
+            (push (if (md-syntax-footnote-definition-p begin end)
+                      (list (concat mark ":") begin (1+ end))
+                    (list mark begin end))
+                  marks))))))
+    (nreverse marks)))
+
 (defun md-syntax--past-comment-line ()
   "Advance one line, including the rest of an unclosed inline comment."
   (let ((end (pos-eol)) open (complete t))
@@ -307,7 +367,8 @@ backticks are literal Markdown, not code delimiters."
        (let ((indent (length (match-string 1 plain)))
              (width (+ 1 (length (match-string 2 plain))))
              (body (match-string 3 plain)))
-         (list :type (if (string-match-p "\\`\\[[ xX]\\] +" body)
+         (list :type (if (string-match-p (concat "\\`" md-syntax-task-box-regexp)
+                                         body)
                          'task 'item)
                :indent indent :content-column (+ indent width))))
       ((string-match-p "\\`\\(?:    \\|\t\\)" plain)
