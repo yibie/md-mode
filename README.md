@@ -391,8 +391,8 @@ faces.
 
 ### Proportional fonts
 
-Rendered tables line up in any font, so a whole note can use a proportional
-one:
+Rendered tables, `md-view` blocks and the property database line up in any
+font, so a whole note can use a proportional one:
 
 ```elisp
 (add-hook 'md-mode-hook #'variable-pitch-mode)
@@ -468,8 +468,8 @@ modifies the Markdown note.
 for every `markdown-mode` workflow. It currently targets common Markdown and
 GitHub-style authoring and associates itself with `.md` files.
 
-Browser preview, HTML export, wiki links, footnotes, and the broader dialect
-coverage of `markdown-mode` are outside its present scope.
+Browser preview, HTML export, footnotes, and the broader dialect coverage of
+`markdown-mode` are outside its present scope.
 
 Fenced code receives a block face in Edit view. Language-specific syntax
 highlighting remains a Rendered-view feature.
@@ -496,6 +496,7 @@ Set `md-block-directory` to a local collection of `.md` files. Start with the
 | `C-c /` | Find a block, editing or navigation command |
 | `C-c b n` / `C-c b f` | New draft / switch note |
 | `C-c b /` / `C-c b a` | Search text / incoming and outgoing references |
+| `M-x md-wiki-uncreated` | List `[[names]]` without a note and [create them together](docs/workspace.md#wiki-links-and-names-not-created-yet) |
 | `C-c b G` | Explore the current note's graph, one to three hops |
 | `M-x md-notes-global-graph` | Browse topics, notes and blocks across the workspace |
 | `M-x md-notes-block-graph` | Map block references and embeds within and across files |
@@ -507,6 +508,7 @@ Set `md-block-directory` to a local collection of `.md` files. Start with the
 | `C-c b T` / `C-c b A` / `C-c b C` | TODO list / agenda / month calendar |
 | `C-c b A 1` / `C-c b A 2` | Daily timeline / seven-day planner with TextUI |
 | `C-c b K` | Open a Kanban board grouped by a note property |
+| `C-c b V` | Insert a saved database view on an empty source line |
 | `C-c b s` / `C-c b S` | Edit an embedded block / undo its last applied edit |
 
 Try [typed properties and tasks](docs/properties.md) in a disposable note:
@@ -593,6 +595,25 @@ From a note, `C-u C-c b d` opens a saved view directly. Views store rules
 and literal filter values, not result rows, in private local JSON files
 separate from the rebuildable index.
 
+To [embed a live table in a note](docs/workspace.md#embedded-database-views),
+save a view as `Reading`, then use `C-c b V` or write:
+
+````markdown
+```md-view
+view: Reading
+limit: 5
+```
+````
+
+Press `C-c C-v` to read the results. Click a row or use `o` to visit it,
+`e` to edit a source field, `RET` to open the full view, and `r` to refresh.
+Only the fence is saved in the host; edits target the chosen draft.
+You can also declare filters, columns, sorting, a list, grouped statistics
+cards or a board directly in the note. A page can fill itself: with
+`where: author = this`, the page of an author lists every book that links to it.
+See [conditions](docs/workspace.md#conditions) and
+[formulas](docs/workspace.md#formulas) for dates, text, `if`, groups and totals.
+
 The [workspace guide](docs/workspace.md) covers shortcuts, supported front
 matter, conflict checks, unsaved edits and navigation in narrow windows.
 See the [index measurements](docs/workspace.md#performance-and-limits) for workloads and limits.
@@ -652,6 +673,9 @@ emacs -Q --batch -L . -L test -L /path/to/textui \
   -l test/md-store-tests.el -l test/md-store-sqlite-tests.el \
   -l test/md-store-hybrid-tests.el -l test/md-database-views-tests.el \
   -l test/md-database-groups-tests.el -l test/md-kanban-tests.el \
+  -l test/md-view-tests.el -l test/md-property-tests.el \
+  -l test/md-task-inline-tests.el -l test/md-task-planner-tests.el \
+  -l test/md-tag-tests.el \
   -f ert-run-tests-batch-and-exit
 ```
 

@@ -4,6 +4,16 @@
 
 ### Added
 
+- Read `[[wiki links]]` and resolve them like Obsidian. Names may stay
+  uncreated: list them by use with `md-wiki-uncreated`, and create one or many
+  as headings of a single concept note. Complete, open, render and export them,
+  and find them in references, queries and graphs.
+- Fill pages by themselves: in an `md-view`, `author = this` lists all notes whose
+  property links to the current note or to its entry in the concept note.
+- Filter views with `or`, `not`, `has`, `contains`, `is empty`, dates, folders,
+  modification times and links. Hint at misspelled property names.
+- Use formulas with text, dates and `if` to filter, sort, group and total. Split
+  tables, lists and cards into groups, add totals and show cover images.
 - Read YAML lists in front matter and keep their form when editing. One
   unreadable field no longer hides the other properties of a note.
 - Keep nested hashtags in Markdown and fold their parent paths in workspace
@@ -38,6 +48,10 @@
 - Optional Kanban projection of the same filtered database. Browse cards
   with the keyboard, move by editing a draft property and undo the last
   move without saving. Requires TextUI's new tile browser.
+- Embed a saved view with `C-c b V` or a declarative `md-view` fence.
+  Preview tables, lists, summaries and boards with bounded arithmetic
+  and current-note fields. Visit rows or open the full view without
+  writing results into Markdown.
 - Shared SQLite metadata cache for the table, graph and reference lists.
   Interactive directory scans run in a separate Emacs. Overlay live notes
   in memory before resolving links, filtering, sorting and paging. Use the
@@ -72,6 +86,8 @@
 
 ### Changed
 
+- In an `md-view`, a bare `this` or `today` after `=` is now the current note or
+  date. Quote them to compare with the text.
 - Rendered tables use the font around them instead of `fixed-pitch`, and line up
   in proportional fonts. Customize the new face `md-render-table` to go back.
   Likewise, only the colors of `markdown-table-face` are reused.

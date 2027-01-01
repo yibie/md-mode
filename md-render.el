@@ -109,6 +109,7 @@ DEFER-TABLES, tables keep their styled source so that a
           (md-render--style-inline-code (alist-get :code-spans context)
                                         source-ranges)
           (md-render--style-links avoid-ranges)
+          (md-render--style-wiki-links avoid-ranges)
           (when render-images
             (md-render--style-images avoid-ranges image-cache-directory)
             (md-render--style-image-paths avoid-ranges))
