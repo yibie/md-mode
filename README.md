@@ -7,6 +7,10 @@ document outline, and an Org-inspired editing workflow.
 structural editing of Org mode but need their files to remain ordinary
 Markdown.
 
+For a directory of connected notes, see the [local workspace guide](docs/workspace.md).
+Press `C-c /` for the command menu. Notes stay in Markdown files. Workspace
+views build a local, disposable index on demand, not at Emacs startup.
+
 It provides two views of the same buffer:
 
 - **Edit view** keeps the original Markdown as buffer text while font-lock
@@ -476,6 +480,22 @@ The TOC, Imenu, and structural commands index ATX headings (`#` through
 `######`) in the current buffer only. Setext headings and project-wide indexes
 are not included.
 
+## Local note workspace
+
+Set `md-block-directory` to a local collection of `.md` files. Start with the
+[disposable example](docs/workspace.md#try-it-without-your-notes).
+
+| Key | Action |
+|---|---|
+| `C-c /` | Find a block, editing or navigation command |
+| `C-c b n` / `C-c b f` | New draft / switch note |
+| `C-c b /` / `C-c b a` | Search text / incoming and outgoing references |
+| `C-c b s` / `C-c b S` | Edit an embedded block / undo its last applied edit |
+
+The [workspace guide](docs/workspace.md) covers shortcuts, supported front
+matter, conflict checks, unsaved edits and navigation in narrow windows.
+See the [index measurements](docs/workspace.md#performance-and-limits) for workloads and limits.
+
 ## Experimental source block links
 
 Directory-scoped block identities, exact backlinks and keyboard same-note or
@@ -484,6 +504,19 @@ until `md-block-directory` is explicitly configured. Cross-note moves preview
 and pre-save whole drafts, then use target-first writes with private recovery
 records and dedicated two-note undo. They do not provide a two-file atomic
 filesystem commit.
+
+In either view, press `C-c b B` to turn on [visual backlinks](docs/block-links.md#visual-backlinks)
+for this note. A count such as `↩ 3` appears on the first line of each
+referenced block. Click the count to see the referring lines, then click one
+to visit it. From the keyboard, use `C-c b e` to expand or collapse, `C-c b o`
+to jump, and `C-c b g` to refresh. The counts are display-only. A local
+background Emacs checks notes on demand and after saves, not as you type
+or scroll. The existing `C-c b b` lookup still works without this mode.
+
+To [embed a block](docs/block-links.md#embedded-blocks), put point on an
+empty paragraph and use `C-c b E`. Enable `C-c b B` and switch to rendered
+view with `C-c C-v`. Click the excerpt or press RET to visit its source.
+Only a link and an embed marker are stored, never a copy of the block.
 
 Block identity comments are hidden in both views. In source, simple block
 links show just their clickable labels. Move point inside a link to reveal
@@ -512,6 +545,7 @@ emacs -Q --batch -L . -L test -L /path/to/textui \
   -l test/md-mode-tests.el -l test/md-syntax-tests.el \
   -l test/md-block-tests.el -l test/md-block-regression-tests.el \
   -l test/md-block-id-tests.el -l test/md-export-tests.el \
+  -l test/md-backlinks-tests.el -l test/md-embed-tests.el \
   -f ert-run-tests-batch-and-exit
 ```
 

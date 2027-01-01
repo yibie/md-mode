@@ -4,8 +4,15 @@
 
 ### Added
 
-- Opt-in persistent block IDs, links to blocks, and block moves within and
-  across notes with recovery and undo. IDs stay hidden in both views.
+- Opt-in local note workspace with persistent block IDs, block moves,
+  backlink previews and embedded references. Edit a referenced block in a
+  draft with a live preview, explicit apply, conflict checks and undo.
+- Command menu, note switching, text search, incoming and outgoing reference
+  navigation.
+- Shared SQLite metadata cache for the table, graph and reference lists.
+  Interactive directory scans run in a separate Emacs. Overlay live notes
+  in memory before resolving links, filtering, sorting and paging. Use the
+  session-only Elisp backend when SQLite is unavailable or unwanted.
 - Preview Typst fences and Markdown formulas with Typst, and export notes as
   Typst source or PDF. Compiling fences automatically is off by default.
 - Hard-wrapped export in a separate buffer without rewriting the original.
@@ -30,6 +37,7 @@
   view instead of rebuilding it from the rendered text.
 - Draw the horizontal lines of tables without gaps before the joints.
 - Draw no link underline across displayed images.
+- On Emacs 29, keep the workspace index as it was when a refresh fails halfway.
 
 ### Changed
 

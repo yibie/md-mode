@@ -37,8 +37,14 @@ The `md-mode` prefix is `C-c b`:
 - `x`: `md-block-move-to`, choose a destination block, then **before** or **after**.
 - `i`: `md-block-add-id`, explicitly consent to an identity comment.
 - `l`: `md-block-insert-link`, choose a target; ask before marking an unmarked target.
+- `E`: `md-block-insert-embed`, insert a standalone embedded reference.
+- `s` / `S`: [edit the embedded source or undo its last edit](workspace.md#edit-an-embedded-block).
 - `j`: `md-block-jump`, choose a note, heading path and first line.
 - `b`: `md-block-show-backlinks`, choose an identified block and an exact backlink.
+- `B`: `md-block-backlinks-mode`, toggle visual backlinks in this buffer.
+- `e`: `md-block-toggle-backlinks`, expand or collapse the count on this line.
+- `o`: `md-block-visit-backlink`, visit a reference to the block on this line.
+- `g`: `md-block-refresh-backlinks`, refresh the whole backlink snapshot.
 - `w`: `md-block-copy`, copy a block and descendants **without their identities**.
 - `u`: `md-block-undo-move`, undo the most recent completed two-note move.
 - `r`: `md-block-recover`, inspect and recover a pending interrupted move.
@@ -69,6 +75,69 @@ a peer/lower-level heading or at EOF, not where it would absorb a paragraph.
 The preview includes the resulting target source so its context is visible.
 Additional blank separators may be inserted between standalone flow blocks;
 existing block bodies and identity comments are not rewritten.
+
+## Visual backlinks
+
+In the isolated trial, add a link in `b.md` with `C-c b l`, choose the first
+paragraph of `a.md`, and approve adding an ID. Return to `a.md` and press
+`C-c b B` (uppercase B). When the scan finishes, the paragraph should show
+`↩ 1`. Displaying backlinks never assigns IDs or saves either note.
+
+- Click the count or press `C-c b e` on the block's **first line**. Each row
+  shows a relative filename, source line number and short excerpt. Click a
+  row to visit the link in source view. With `C-c b o`, a single hit opens
+  directly; otherwise choose from all hits, including those not previewed.
+- Each active link counts, even two on the same line. Images, code and
+  comments do not count. Blocks without hits have no label. One preview can
+  be open at a time; `md-backlinks-preview-limit` defaults to 5 rows.
+- Counts and excerpts are overlays, not Markdown. They are absent from
+  copies, undo history, saves and exports. They work in both views, whether
+  IDs are visible or hidden. Press `C-c b B` again to remove the overlays,
+  cancel pending work and discard the in-memory snapshot.
+
+Enabling the mode or pressing `C-c b g` starts a local batch Emacs to scan
+the configured directory for the IDs in this buffer. Open notes contribute
+their current source, including unsaved drafts, via a private process pipe.
+No note text goes into the command line or a temporary index. The visual scan
+ignores ordinary Emacs lock symlinks for those open notes, not arbitrary
+symbolic notes. With no IDs, there is nothing to scan.
+
+Saves in this Emacs instance are batched. When the target IDs are unchanged
+and the previous query is complete, only saved notes are queried again.
+Typing, scrolling, expanding and switching views do not scan the directory.
+The snapshot can be stale after unsaved edits, external changes, renames or
+deletions. Use `C-c b g` to rescan. If a referring note changed, a jump
+refuses the old position instead of guessing. Widen a narrowed referring
+note before jumping.
+
+The mode line shows `↩…` during a query and `↩!` if it failed. Incomplete
+reads, ambiguous block syntax or duplicate target IDs clear the counts;
+check the message, fix the cause and refresh. The separate `C-c b b` command
+still performs an exact lookup without using the visual snapshot.
+
+## Embedded blocks
+
+Use `C-c b E` in an empty paragraph separated from surrounding prose by
+blank lines. Choose a block as for an ordinary link. Approve a new identity
+only if needed. Neither file is saved automatically. The host stores:
+
+```markdown
+[Travel](md-block:mb-0123456789abcdef0123456789abcdef) <!-- md-embed -->
+```
+
+This is one backlink. The label is not an address. Removing just the marker
+turns it into an ordinary link. Code examples and inline links do not
+expand. With `C-c b B` enabled, switch to the rendered view (`C-c C-v`) to
+see a read-only excerpt with its source note and heading. Click it or press
+RET to visit the original. On narrow screens set `md-render-wrap-lines` to
+non-nil for wrapping instead of horizontal scrolling.
+
+The local query reads unsaved drafts, updates after saves and uses the same
+manual refresh (`C-c b g`) as backlink counts. A missing or duplicate ID
+shows an error instead of another block. An excerpt is plain text (up to
+12 lines or 2,400 characters, with an ellipsis for more). It does not
+recursively expand other references or fetch embedded media. Its body is
+never added to the host's source, clipboard, save or auto-save.
 
 ## Persistent syntax
 
