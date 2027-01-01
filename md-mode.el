@@ -262,6 +262,7 @@ not load or require `markdown-mode'."
 (autoload 'md-property-check-types "md-property-schema" nil t)
 (autoload 'md-notes-database "md-database" nil t)
 (autoload 'md-wiki-open "md-wiki")
+(autoload 'md-wiki-embedder "md-wiki")
 (autoload 'md-wiki-create "md-wiki" nil t)
 (autoload 'md-wiki-uncreated "md-wiki" nil t)
 (autoload 'md-wiki-mentions "md-wiki" nil t)
@@ -2035,7 +2036,7 @@ Ignore _OLD-LENGTH, the length of the replaced text."
           'md-render-header-2))
      (2 'md-mode-markup))
     ("^[ \t]*```.*$" (0 'md-render-source-block-language t))
-    ("^[ \t]*>[ \t]+\\(\\[!\\(?:NOTE\\|TIP\\|IMPORTANT\\|WARNING\\|CAUTION\\)\\]\\)"
+    ("^[ \t]*\\(?:>[ \t]*\\)+\\(\\[![[:alnum:]_-]+\\][+-]?\\)"
      (1 'md-mode-callout prepend))
     ("^\\(######\\)[ \t]+\\(.+\\)$"
      (1 'md-mode-markup) (2 'md-render-header-6))
@@ -2858,6 +2859,14 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
                     (widen)
                     (buffer-substring-no-properties (point-min) (point-max))))
           (origin buffer-file-name)
+          ;; Made while the buffer still visits its file.
+          (embed (and buffer-file-name
+                      (save-excursion
+                        (save-restriction
+                          (widen)
+                          (goto-char (point-min))
+                          (search-forward "![[" nil t)))
+                      (md-wiki-embedder buffer-file-name)))
           views
           (buffer-undo-list t)
           (inhibit-read-only t)
@@ -2887,7 +2896,8 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
             (when (and origin (bound-and-true-p md-block-directory)
                        (string-search "md-view" source))
               (setq views (md-view-prepare-render origin)))
-            (let ((md-render-wiki-links (or origin t)))
+            (let ((md-render-wiki-links (or origin t))
+                  (md-render-embed-function embed))
               (md-render-replace-markup :force t :defer-tables t))
             (md-mode--attach-table-widgets))))
       (md-mode--keep-source source)

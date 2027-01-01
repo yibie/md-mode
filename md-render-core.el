@@ -89,6 +89,16 @@ This is wiki links, highlights, comments and footnotes.  A string names
 the source file while the buffer itself visits none.  Other text rendered
 by this library may use these characters literally.")
 
+(defvar md-render-embed-function nil
+  "Function that says what an embed such as \"![[name]]\" shows, or nil.
+It is called with the text between the brackets and returns one of:
+
+  (image FILE WIDTH HEIGHT)  an image, WIDTH and HEIGHT in pixels or nil
+  (text STRING)              STRING, shown as it is
+  nil                        the label of the link, as for \"[[name]]\"
+
+`md-mode' binds this around rendering.")
+
 (defface md-render-blockquote
   '((t :inherit font-lock-comment-face))
   "Face for Markdown block quotes."
