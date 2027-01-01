@@ -15,6 +15,7 @@
 (require 'md-tag-inline)
 (require 'md-task-inline)
 
+(declare-function md-wiki-completion-at-point "md-wiki" ())
 (declare-function md-store-cached-palette "md-store" ())
 (defvar md-block-directory)
 (defvar md-mode--rendered-p)
@@ -263,12 +264,20 @@ only if the user accepts it."
         (message "TAB  Set task priority, dates, time or effort"))
     (md-tag-inline-offer)))
 
+(defun md-property-inline--complete-wiki ()
+  "Complete a wiki link, loading its support only when point is in one."
+  (when (and (bound-and-true-p md-block-directory) buffer-file-name
+             (not md-mode--rendered-p)
+             (save-excursion (search-backward "[[" (pos-bol) t)))
+    (md-wiki-completion-at-point)))
+
 (defun md-property-inline-setup ()
   "Install buffer-local field completion and display hooks."
   (add-hook 'pre-command-hook #'md-task-inline-before-command nil t)
   (add-hook 'post-self-insert-hook #'md-property-inline--offer nil t)
   (add-hook 'completion-at-point-functions #'md-property-completion-at-point nil t)
   (add-hook 'completion-at-point-functions #'md-tag-completion-at-point nil t)
+  (add-hook 'completion-at-point-functions #'md-property-inline--complete-wiki nil t)
   (add-hook 'before-change-functions #'md-property-inline--before-change nil t)
   (add-hook 'after-change-functions #'md-property-inline--changed nil t)
   (add-hook 'post-command-hook #'md-property-inline--reveal nil t)

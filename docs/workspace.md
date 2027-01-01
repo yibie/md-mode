@@ -86,6 +86,47 @@ rows jump to the referring line. Outgoing rows jump to the target block
 or to the start of a file. A changed destination invalidates a cached offset;
 refresh instead of jumping to stale text.
 
+## Wiki links and names not created yet
+
+`[[name]]` links to a note by its file name. `[[name|label]]`,
+`[[name#Heading]]`, `[[folder/name]]` and `[[#Heading]]` work too, in text,
+lists, quotes, tables and as a property value such as
+`author: "[[Kevin Kelly]]"`, alone or in a list. The usual key for links opens them, and they
+count in references, `links-to` queries and graphs.
+
+A name may come first. Until it has a note, it is an **uncreated** name:
+nothing is written, but its links are counted. `M-x md-wiki-uncreated` lists
+these names, most used first. `RET` shows where a name is mentioned, `m`
+marks it and `c` creates the marked names.
+
+Creating a name does not make a file per word. It adds a heading to one note,
+`concepts.md` by default (`md-store-concept-file`), with a persistent block
+identity. All links to the name then lead to this heading. `M-x md-wiki-create`
+and following an uncreated link do the same for one name, after asking.
+Only the draft changes, and one undo removes a whole batch. A heading you wrote
+there yourself becomes an entry once it has an identity; creating its name adds
+one instead of a second heading. If a word outgrows its entry, make a note of
+that name: notes come first, so the links move over.
+
+After `[[`, completion (`C-M-i`) offers notes, concepts and uncreated names from
+the last index. It never reads your notes, so refresh the index to see newer ones.
+
+Which note a name means follows Obsidian, checked against version 1.16.2:
+
+- Case and Unicode composition do not matter. Aliases do not count.
+- A path from the workspace root wins, then the shortest path below the folder
+  of the link, then the shortest path anywhere. Equally long paths are taken in
+  alphabetical order, where Obsidian depends on its loading order.
+- Two uncreated names that differ in case are listed separately.
+
+Differences: a bar in a table cell need not be escaped, links in inline footnotes
+count, URLs in brackets are not names, links inside nested YAML do not count, and
+a property such as `author: [[Ann]]` is a link even without quotes.
+`![[name]]` counts as a link but is not expanded.
+Uncreated names do not appear in graphs yet, and the previews of
+`md-block-backlinks-mode` and `md-block-show-backlinks` only find block links.
+Use `C-c b a` in the concept note for wiki links to its entries.
+
 ## Edit an embedded block
 
 Only a standalone Markdown block link followed by ` <!-- md-embed -->`
@@ -296,6 +337,236 @@ checks the file identity, size and change times first. A replaced, edited
 or deleted file invalidates the cached rules. Saving or deleting a view
 rereads the file before replacement to check for concurrent edits.
 
+### Embedded database views
+
+An `md-view` block **references a live query**, not a copy of its rows.
+A saved view stays in the local catalog. The note stores just its name and
+any inline options. Other Markdown readers see a fenced code block.
+
+1. Open the database with `C-c b d`. Choose filters, order and columns.
+   Press `V` to save a view, for example `Reading`.
+2. In a workspace note, place point on an **empty source line**. Use
+   `C-c b V` (`md-view-insert`) or the command menu's **Insert — Saved
+   database view**. Choose `Reading`. This is an ordinary undoable edit.
+3. Press `C-c C-v` to switch to reading mode. The following fence becomes
+   a read-only preview. Toggle back to edit the declaration.
+
+````markdown
+```md-view
+view: Reading
+limit: 5
+```
+````
+
+Click a row to visit a note, or a summary row to open that group's notes.
+With point on the preview, `o` chooses a displayed row by keyboard,
+`e` edits a field of that row in its source draft (`C-u e` removes one),
+`RET` opens the full database or board, and `r` refreshes all embedded
+views in the note. **Open** and **Refresh** are clickable. The full view
+uses the resolved filters and formulas, not the preview's row limit. A query
+that computes values cannot be saved as a named view: keep it in the note. A jump checks that the target still matches its snapshot.
+Refresh before trying again if the note changed.
+
+#### A page that fills itself
+
+Give each book an `author` that links to a person, and put this on the page of
+that person:
+
+````markdown
+```md-view
+tags: book
+where: author = this
+columns: title, year, rating
+sort: rating desc
+```
+````
+
+`this` is the current note. Every note whose `author` links here is listed, also
+if it has several authors, and a new book shows up without touching this page.
+The person needs no note: below an entry of the [concept file](#wiki-links-and-names-not-created-yet)
+`this` is that entry, so the same four lines work under every heading there.
+Write `author = [[Ann]]` to name another page, even one not created yet.
+
+Only links count. If the property holds plain text, the empty result says so;
+write it as a link, or compare text with `author = this.title`.
+
+#### A query without a saved view
+
+For example, put this in a project note titled `Atlas`. It finds notes
+tagged `book` with `project: Atlas` and at least 100 pages. The last column
+is calculated from each matching note's numeric properties. Filter and
+sort apply to the whole result before the first five rows are selected.
+
+````markdown
+```md-view
+tags: book
+where: project = this.title
+where: pages >= 100
+columns: title, status, pages, remaining
+formula: remaining = pages - read
+sort: pages desc
+limit: 5
+```
+````
+
+Use one `key: value` option per line. Names and keys are case-sensitive.
+A `view:` reference inherits the named view's existing filters and order.
+Inline conditions **add** restrictions; `columns` and `sort` replace their
+saved counterparts. A missing saved view is an error, never a fallback to
+all notes. To share a query without the local catalog, omit `view:` and
+spell out the rules.
+
+- `tags: book, #research` requires **both** indexed tags. Each `where:`
+  line adds another AND condition, see [Conditions](#conditions).
+- `this.title` reads the host's front matter title, then its first heading
+  or filename stem. `this.rate` and other `this.field` references read
+  properties of the current host, including unsaved edits. Below an entry
+  of the concept file they read that entry and its `key:: value` lines.
+  Missing host values stop that view. No arbitrary property traversal.
+- `columns: title, path, status` selects fields in order. `title` and `path`
+  stand for the database's Note and Path. `sort: pages desc` orders by a
+  stored column; `asc` is the default. Without an explicit projection a
+  plain table previews up to five database columns. Narrow windows show
+  leading columns; widen to see the rest.
+- `limit:` is 1–50, default 8 (`md-view-row-limit`). Counts show displayed
+  rows / all matching rows, or groups / all matching groups in a summary.
+- Repeat `formula: name = expression` to add columns, see
+  [Formulas](#formulas).
+- `totals: rating average, pages sum` adds a line below the columns, at most one
+  function each: `count` (filled), `empty`, `unique`, `checked`, `sum`,
+  `average`, `median`, `min`, `max` or `range`. Totals cover all matching
+  rows, not just those shown. `min`, `max` and `range` also work on dates.
+- A property that no note has gets a message below the result, with the most
+  similar name.
+
+#### Conditions
+
+````markdown
+```md-view
+where: status = reading or rating >= 4
+where: bought >= today - 30 and not (genres has poetry)
+where: file.folder has books
+```
+````
+
+| Condition | Holds if |
+| --- | --- |
+| `status = done`, `status != done` | the text is, or is not, exactly this |
+| `author = this`, `author = [[Ann]]` | one of the values links there |
+| `genres has novel` | one of the values is exactly this |
+| `title contains tale` | the text occurs anywhere, in any case |
+| `title starts with a`, `ends with z` | in any case |
+| `rating >= 4`, `read < pages` | both are numbers |
+| `due < 2026-03-01`, `due <= today + 7` | both are dates; times are ignored |
+| `rating is empty`, `is not empty` | the property is missing or blank |
+| `done`, `not done` | a checkbox is `true`, or not |
+
+- Combine them with `and`, `or`, `not` and parentheses; `and` binds more tightly.
+- After `=`, `!=`, `has` and the other text comparisons a single word is **text**.
+  Quote text with spaces, as in `"In progress"`, and the words `this` and `today`.
+  Put parentheses around another property or a calculation: `read = (pages)`.
+  After `<` and `>` a word is a property.
+- `!=` and `not` include notes without the property. All other comparisons fail
+  for missing values, for text where a number is needed, and for dates that do
+  not exist, such as `2026-02-30`.
+- `file.name`, `file.folder`, `file.path` and `file.modified` describe the file,
+  also in `columns`, `sort` and `group-by`. `file.folder has books` includes
+  subfolders. `file.links has this` finds all notes that link to this page.
+  `tags has work` includes nested tags and tags in the text.
+- In conditions, put spaces around a minus sign: `due-date` is a property name.
+
+#### Formulas
+
+````markdown
+```md-view
+tags: book
+columns: title, progress
+formula: left = pages - read
+formula: progress = round(read / pages * 100) & "%"
+formula: month = format(bought, "%Y-%m")
+where: left > 0
+sort: left desc
+```
+````
+
+- Calculate with `+ - * /` and parentheses. Subtracting two dates gives days, and
+  adding or subtracting a number moves a date. `&` joins text.
+- `if(condition, value, otherwise)` takes any condition from above.
+- Numbers: `round(x, digits)`, `floor`, `ceil`, `abs`, `min`, `max`.
+  Text: `lower`, `upper`, `length`, `replace(text, old, new)`.
+  Lists: `count`, `first`. Dates: `year`, `month`, `day`, `weekday` (Monday
+  is 1) and `format(date, "%d %b")` with the letters of `format-time-string`.
+- A formula can use the ones above it, and `where`, `sort`, `group-by`, `measure`
+  and `totals` can use all of them. Use new names.
+- Names consist of letters, digits and underscores. Write `prop("due-date")` for a
+  property with a hyphen.
+- Missing values and calculations without a result show `—`. Computed values are
+  never written to a note, so cards cannot be moved between computed groups.
+
+#### Lists, summaries and boards
+
+````markdown
+```md-view
+type: list
+where: status = "In progress"
+columns: title, pages
+```
+
+```md-view
+type: summary
+tags: book
+group-by: status
+measure: pages
+```
+
+```md-view
+type: kanban
+tags: book
+group-by: status
+columns: title
+```
+````
+
+- `type: table` is the usual default. `list` shows one compact line per
+  note. `cards` shows a grid; with `image: cover` each card starts with the
+  picture that this property names, such as `"[[covers/a.png]]"`. Only files in the
+  workspace are shown, relative to the note or the root, and only in graphical
+  Emacs. Nothing is downloaded.
+- `group-by: status` splits a table, list or cards into sections, each with its
+  own totals. Write the `type:` too, since `group-by` alone means a summary. Add
+  `desc` to reverse the groups. The row limit covers all sections together.
+- `group-by` or `measure` implies `summary` unless a type is specified.
+  A summary counts all matches before paging. With `measure` it also
+  shows the numeric count, sum, average, minimum and maximum. Omit
+  `group-by` for a single overall result. Summaries have fixed columns
+  and use the saved group order, or group order by default.
+- `kanban` requires a grouping property. It shares the card budget across
+  the first three groups at most. Each heading shows the full group count.
+  Narrow windows stack the groups. Use `e` to edit a card field, or
+  `RET` for the full [Kanban view](#kanban) with TextUI tiles.
+
+#### Scope, safety and refresh
+
+Only complete, standalone backtick fences starting at column zero with
+the exact `md-view` info string in a local workspace note are active.
+Wrap an example in four backticks as above to keep it literal. A query
+has at most 8,192 characters, 40 options, 32 selected columns and 64
+combined conditions; a formula has at most 48 tokens and a condition 96. Unknown options,
+duplicate single-value options and malformed expressions show a local
+error. This grammar is not SQL, Lisp, Dataview or an Obsidian `.base`
+file, and there are no regular expressions. Note text is never evaluated as code.
+
+Results are display overlays. They are not inserted into Markdown, undo
+history, saves or auto-saves. A visible query requests the shared index
+after an idle delay. The first cold SQLite directory check normally runs
+in a background Emacs; the memory backend builds its first snapshot
+synchronously. Opening a large workspace or executing a complex query
+can still take time. Scroll hooks schedule a viewport check, not a
+directory scan. Identical declarations reuse results within a reading
+buffer and index generation. Saving an md-mode note or changing a named
+view in this Emacs invalidates previews. Use `r` for changes to other
+unsaved drafts, external edits or a closed index. No file watcher runs.
+
 ## Shared SQLite index and live notes
 
 Markdown is the source of truth. The table, graph and reference lists
@@ -362,7 +633,7 @@ and tags are case-sensitive. Note tags combine simple comma- or space-separated
 [nested tags](properties.md#nested-tags) for object-level filtering.
 A `(links-to "/absolute/note.md")` condition matches sources pointing to that
 file or one of its unambiguous block IDs. The table combines conditions
-with AND.
+with AND. Use an [`md-view`](#conditions) for `or` and `not`.
 
 ## Relationship graph
 

@@ -230,6 +230,10 @@ not load or require `markdown-mode'."
 (autoload 'md-block-insert-embed "md-embed" nil t)
 (autoload 'md-block-visit-embed "md-embed" nil t)
 (autoload 'md-embed-prepare-render "md-embed")
+(autoload 'md-view-prepare-render "md-view")
+(autoload 'md-view-start "md-view")
+(autoload 'md-view-stop "md-view")
+(autoload 'md-view-insert "md-view" nil t)
 (autoload 'md-block-jump "md-block" nil t)
 (autoload 'md-block-show-backlinks "md-block" nil t)
 (autoload 'md-block-backlinks-mode "md-backlinks" nil t)
@@ -256,6 +260,11 @@ not load or require `markdown-mode'."
 (autoload 'md-task-list "md-task" nil t)
 (autoload 'md-property-check-types "md-property-schema" nil t)
 (autoload 'md-notes-database "md-database" nil t)
+(autoload 'md-wiki-open "md-wiki")
+(autoload 'md-wiki-create "md-wiki" nil t)
+(autoload 'md-wiki-uncreated "md-wiki" nil t)
+(autoload 'md-wiki-mentions "md-wiki" nil t)
+(autoload 'md-wiki-completion-at-point "md-wiki")
 (autoload 'md-notes-kanban "md-database" nil t)
 (autoload 'md-notes-graph "md-graph" nil t)
 (autoload 'md-notes-global-graph "md-graph-atlas" nil t)
@@ -298,6 +307,7 @@ not load or require `markdown-mode'."
   "C" #'md-task-calendar
   "#" #'md-tag-find
   "K" #'md-notes-kanban
+  "V" #'md-view-insert
   "G" #'md-notes-graph
   "j" #'md-block-jump
   "b" #'md-block-show-backlinks
@@ -1514,6 +1524,21 @@ An active region is used as the alt text."
                           (file-name-base target))))))
   (md-mode-insert-link 'image target alt))
 
+(defun md-mode-wiki-link-at-point ()
+  "Return the text between the brackets of the wiki link at point, or nil.
+Work in source and in the rendered view."
+  (if md-mode--rendered-p
+      (when-let* ((url (md-render-link-url-at-point))
+                  ((string-prefix-p "[[" url)))
+        (substring url 2 -2))
+    (let ((position (point)))
+      (save-excursion
+        (save-match-data
+          (goto-char (pos-bol))
+          (cl-loop while (re-search-forward md-syntax-wiki-regexp (pos-eol) t)
+                   when (<= (match-beginning 0) position (match-end 0))
+                   return (match-string-no-properties 1)))))))
+
 (defun md-mode--mouse-open-at-point (event)
   "Open the Markdown link clicked by mouse EVENT."
   (interactive "e")
@@ -1522,7 +1547,7 @@ An active region is used as the alt text."
 
 ;;;###autoload
 (defun md-mode-open-at-point ()
-  "Open the Markdown link at point."
+  "Open the Markdown or wiki link at point."
   (interactive)
   (md-mode--ensure-mode)
   (if-let* ((link (md-mode--link-at-point))
@@ -1534,7 +1559,8 @@ An active region is used as the alt text."
        ((string-match-p "\\`[[:alpha:]][[:alnum:]+.-]*:" target)
         (browse-url target))
        (t (find-file (expand-file-name target default-directory))))
-    (user-error "No Markdown link at point")))
+    (md-wiki-open (or (md-mode-wiki-link-at-point)
+                      (user-error "No Markdown link at point")))))
 
 ;;;###autoload
 (defun md-mode-insert-blockquote ()
@@ -1968,6 +1994,12 @@ Ignore _OLD-LENGTH, the length of the replaced text."
               'mouse-face 'highlight))
      (3 'md-mode-markup nil t)
      (4 'md-mode-markup nil t))
+    (,(concat "\\(\\[\\[\\)" (substring md-syntax-wiki-regexp 4 -4) "\\(\\]\\]\\)")
+     (1 'md-mode-markup)
+     (2 (list 'face (md-render-wiki-face (match-string-no-properties 2))
+              'keymap md-mode--link-map
+              'mouse-face 'highlight))
+     (3 'md-mode-markup))
     ("^[ \t]*>+[ \t]+\\(.+\\)$"
      (1 'md-render-blockquote))
     (md-mode--match-table-header
@@ -2740,6 +2772,8 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
           (source (save-restriction
                     (widen)
                     (buffer-substring-no-properties (point-min) (point-max))))
+          (origin buffer-file-name)
+          views
           (buffer-undo-list t)
           (inhibit-read-only t)
           ;; Rendering is a view change, not an edit: a nil
@@ -2765,10 +2799,15 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
             (goto-char (point-min))
             (when (search-forward "<!-- md-embed -->" nil t)
               (md-embed-prepare-render))
-            (md-render-replace-markup :force t :defer-tables t)
+            (when (and origin (bound-and-true-p md-block-directory)
+                       (string-search "md-view" source))
+              (setq views (md-view-prepare-render origin)))
+            (let ((md-render-wiki-links (or origin t)))
+              (md-render-replace-markup :force t :defer-tables t))
             (md-mode--attach-table-widgets))))
       (md-mode--keep-source source)
       (md-mode--set-rendered-p t)
+      (when views (md-view-start))
       (run-hooks 'md-block-ids-updated-hook)
       (md-mode--scale-heading-fallback-font)
       (set-buffer-modified-p modified)
@@ -2794,6 +2833,7 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
         (setq source-point (md-mode--source-position-at-point))
         (with-silent-modifications
           (let ((source (md-mode--current-source)))
+            (when (featurep 'md-view) (md-view-stop))
             (md-mode--clear-table-widgets)
             (erase-buffer)
             (insert source))
