@@ -230,6 +230,9 @@ not load or require `markdown-mode'."
 (autoload 'md-block-move-to "md-block-move" nil t)
 (autoload 'md-block-undo-move "md-block-move" nil t)
 (autoload 'md-block-recover "md-block-move" nil t)
+(autoload 'md-export-hard-wrap "md-export" nil t)
+(autoload 'md-export-typst "md-export" nil t)
+(autoload 'md-export-typst-pdf "md-export" nil t)
 
 (defvar-keymap md-mode-block-map
   :doc "Keyboard source block selection, linking, movement and recovery."

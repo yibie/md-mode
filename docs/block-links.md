@@ -141,6 +141,76 @@ Undo restores the previous text. To avoid this, hide identities before cutting.
 they are hidden or shown. It treats the comment as words of the paragraph, so
 an ID stops working when the next line is joined to the first one, or when the
 line is broken before or inside the comment. A comment that stopped working
+becomes visible, and links to it report `Missing block ID` until you undo. For
+text with a fixed line width, use the copy described next instead.
+
+### Hard-wrapped copy
+
+`M-x md-export-hard-wrap` asks for a column, 80 by default, and shows a copy of
+the note with its plain paragraphs broken at that width. The width counts
+displayed columns, so a Chinese character takes two. The note, its file, its
+identities and the kill ring do not change. The copy is a read-only buffer
+without a file; use `C-x C-w` there to save it. The next export of the same
+note replaces it.
+
+- The copy is the whole note as it is in the buffer, including unsaved edits
+  and any text outside a narrowed region. It works in both views. If the
+  rendered text was changed by other code, so that its exact source is not
+  known, it asks you to switch to the source view.
+- Only paragraphs that are certainly plain text are wrapped. Headings, lists,
+  quotes, code, tables, HTML, front matter, link and footnote definitions and
+  display math stay as they are. So do whole paragraphs with inline HTML,
+  `<...>` links, comments, tabs, `|`, template tags, or code that spans lines.
+- Hard breaks (two spaces or a backslash at the end of a line) stay. Other
+  line breaks in a wrapped paragraph may move. Lines are joined with a space,
+  but without one between Chinese characters. A line break between Chinese
+  text and emphasis such as `**` stays, because joining there could change
+  what is emphasized.
+- Links, inline code, math, URLs and long words are not broken, so a line that
+  holds one can be wider than the column. A bare URL goes on until the next
+  space, as on GitHub, even through Chinese text. A line can also be wider when a break
+  would start a list, heading or other block.
+- Working identity comments are removed. Examples in code, other comments and
+  `md-block:` link targets stay.
+
+To change a marker itself, show it first. A command that changes or copies
+nothing but characters of one shown comment, from the space before `<!--`
+through `-->`, is meant for the marker. Examples are typing between those ends,
+DEL right after `-->`, or copying a selection inside it. The result is kept
+literally, so a damaged marker stops working and links to it are missing.
+Typing right before or after the comment, or deleting or copying a selection
+that also covers other text, is meant for the block instead.
+
+While identities are hidden, a comment cannot be edited, and deleting at the
+visible end of the line acts on the visible text. Search does not find hidden
+comments, so show them to search for an ID.
+
+ID lookup uses batched fixed-string `grep`, then structural verification.
+Before byte filtering, each closed note is read and its encoding is validated.
+UTF-8 (including ASCII and optional BOM) and BOM-marked UTF-16LE/BE are
+supported. UTF-16 notes bypass the ASCII byte filter and are structurally
+checked after decoding, even when no buffer visits them. UTF-32, unmarked
+NUL-containing data, UTF-7 signatures, invalid Unicode and files that fail an
+encoding round trip stop the query as incomplete; they cannot silently hide
+a duplicate ID. Unmarked files are interpreted as UTF-8, not guessed as an
+arbitrary legacy encoding. CRLF is decoded with Emacs's detected line ending.
+Decoded candidate data exists only during the query; there is still no index.
+This validation adds full closed-note reads to each query and costs more than
+measuring grep alone.
+All open notes overlay disk candidates using their current effective source,
+including unsaved and unedited rendered views. Missing IDs, duplicates,
+ambiguous live buffers, incomplete grep results and read errors stop lookup.
+There is no “first match wins” fallback. The `md-block:` target is intercepted
+in both source and rendered links and is **never sent to a browser**, even
+when disabled or malformed. Other Markdown readers see an unsupported custom
+scheme; this is not a portable web link.
+
+Use `md-block-copy` for copies that should acquire a new identity later.
+Ordinary copying in `md-mode` omits identities too, but text from elsewhere can
+still bring in a duplicate. Duplicate active IDs make lookup and movement fail
+until the duplicate marker is explicitly removed.
+Literal marker-looking text inside protected syntax is preserved by the
+special copy command.
 
 ## Cross-file safety and saving
 

@@ -226,7 +226,7 @@ its \"-mode\" suffix."
 (defconst md-render--owned-properties
   '(face font-lock-face display wrap-prefix md-render-wrap-prefix
          md-render-line-context md-render-frozen md-render-table-source
-         md-render-source rear-nonsticky)
+         md-render-source md-render-typst-body md-render-formula rear-nonsticky)
   "Text properties that the renderer computes and never carries over.")
 
 (defun md-render--carry-properties (pos)
