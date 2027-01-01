@@ -54,6 +54,8 @@ The following keys follow the `C-c b` prefix and are case-sensitive.
 | `f` | `md-notes-switch` | Choose a relative path, including open drafts. |
 | `/` | `md-notes-search` | Find literal text, ignoring case, one hit per source line. |
 | `a` | `md-notes-references` | Show incoming references and outgoing destinations. |
+| `p` | `md-property-panel` | Inspect note or block fields. `C-u C-c b p` removes a note property. |
+| `P` | `md-notes-set-property` | Add or change a note property directly. |
 | `m` / `w` / `x` | `md-block-mark` / `md-block-copy` / `md-block-move-to` | Select, copy without IDs or move a block. |
 | `l` / `E` | `md-block-insert-link` / `md-block-insert-embed` | Insert a link or standalone embed in source. |
 | `v` | `md-block-toggle-ids` | Show or hide IDs, task property lines and source link markup. Folded links expand at point. |

@@ -4,6 +4,11 @@
 
 ### Added
 
+- Read YAML lists in front matter and keep their form when editing. One
+  unreadable field no longer hides the other properties of a note.
+- Shared note, heading and block properties. Complete keys and previous
+  values, edit in a TextUI panel, declare types in Markdown, preview
+  conflicts, follow typed relationships and opt in to value inheritance.
 - Opt-in local note workspace with persistent block IDs, block moves,
   backlink previews and embedded references. Edit a referenced block in a
   draft with a live preview, explicit apply, conflict checks and undo.
