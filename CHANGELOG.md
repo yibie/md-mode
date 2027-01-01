@@ -91,6 +91,8 @@
 - Open links with parentheses in the URL, a title, an encoded file name, a
   heading anchor or a line number.
 - Restore the exact source of a heading that contains a wiki link.
+- Show the headings in the table of contents at the normal text size and without
+  their markup.
 - Show bold text in a heading at the size of the heading, not larger.
 - Keep a stray `[` from swallowing the text up to the next link.
 - On Emacs 29, keep the workspace index as it was when a refresh fails halfway.
@@ -99,6 +101,9 @@
 
 ### Changed
 
+- Headings are smaller by default: level 1 is 1.5 times the text size instead of
+  2, level 2 is 1.3 and level 3 is 1.2. Set `md-mode-heading-scaling-values` to
+  `(2.0 1.7 1.4 1.1 1.0 1.0)` for the old sizes.
 - A list item that starts with any single character in brackets, except a digit,
   is now a task, such as `- [/] text` or `- [A] text`. `[-]` counts as finished,
   and `C-c C-c` finishes a task in any other state.

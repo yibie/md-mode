@@ -114,21 +114,21 @@ Each callout kind tints this panel with its own accent color; see
 (defface md-render-header-1
   '((((type tty) (background dark)) :inherit org-level-1 :foreground "#ffffff")
     (((type tty) (background light)) :inherit org-level-1 :foreground "#000000")
-    (t :inherit bold :height 2.0))
+    (t :inherit bold :height 1.5))
   "Face for level 1 Markdown headings."
   :group 'md-render)
 
 (defface md-render-header-2
   '((((type tty) (background dark)) :inherit org-level-2 :foreground "#d2b580")
     (((type tty) (background light)) :inherit org-level-2 :foreground "#624416")
-    (t :inherit bold :height 1.7))
+    (t :inherit bold :height 1.3))
   "Face for level 2 Markdown headings."
   :group 'md-render)
 
 (defface md-render-header-3
   '((((type tty) (background dark)) :inherit org-level-3 :foreground "#82b0ec")
     (((type tty) (background light)) :inherit org-level-3 :foreground "#193668")
-    (t :inherit bold :height 1.4))
+    (t :inherit bold :height 1.2))
   "Face for level 3 Markdown headings."
   :group 'md-render)
 

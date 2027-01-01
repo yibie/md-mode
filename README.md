@@ -311,7 +311,7 @@ Editing and structure:
 | `md-mode-use-markdown-mode-faces` | `t` | Reuse compatible faces when `markdown-mode` faces are already loaded |
 | `md-mode-toc-side` | `left` | Open the TOC on the left or right |
 | `md-mode-toc-width` | `30` | Set the TOC width in columns |
-| `md-mode-heading-scaling-values` | `(2.0 1.7 1.4 1.1 1.0 1.0)` | Set relative sizes for heading levels one through six |
+| `md-mode-heading-scaling-values` | `(1.5 1.3 1.2 1.1 1.0 1.0)` | Set relative sizes for heading levels one through six |
 | `md-mode-table-relayout-delay` | `0.15` | Idle seconds to wait after a window resize before relaying out rendered tables; `0` relayouts immediately |
 
 Rendered images and tables:

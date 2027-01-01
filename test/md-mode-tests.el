@@ -120,7 +120,7 @@
      (lambda (face)
        (face-attribute face :height nil nil))
      md-mode--heading-faces)
-    '(2.0 1.7 1.4 1.1 1.0 1.0))))
+    '(1.5 1.3 1.2 1.1 1.0 1.0))))
 
 (ert-deftest md-mode-heading-scale-is-customizable ()
   (let ((original-values
@@ -385,18 +385,8 @@
             (with-current-buffer toc
               (should (equal (buffer-string)
                              "Root\n    Deep\n  Child\n"))
-              (goto-char (point-min))
-              (should (equal (get-text-property (point) 'face)
-                             '((:height 1.0)
-                               md-render-header-1 outline-1)))
-              (forward-line 1)
-              (should (equal (get-text-property (point) 'face)
-                             '((:height 1.0)
-                               md-render-header-3 outline-3)))
-              (forward-line 1)
-              (should (equal (get-text-property (point) 'face)
-                             '((:height 1.0)
-                               md-render-header-2 outline-2)))
+              (should-not (text-property-not-all (point-min) (point-max)
+                                                 'face nil))
               (goto-char (point-min))
               (search-forward "Deep")
               (beginning-of-line)
@@ -416,6 +406,14 @@
         (when (buffer-live-p toc)
           (kill-buffer toc))
         (kill-buffer source)))))
+
+(ert-deftest md-mode-toc-titles-have-no-markup ()
+  (should
+   (equal (md-mode--plain-titles
+           (list "**a** _b_ `c*d`" "==a== [b](c.md) [[d|e]]" "a[^1] %%b%%"
+                 "a <!-- md-block:mb-0123456789abcdef0123456789abcdef -->"
+                 "a * b == c" "1. $x^2$" "%%a%%" ""))
+          '("a b c*d" "a b e" "a" "a" "a * b == c" "1. $x^2$" "%%a%%" ""))))
 
 (ert-deftest md-mode-toc-refreshes-and-closes-its-window ()
   (save-window-excursion

@@ -466,7 +466,7 @@ independent editing mode."
    md-mode--heading-faces values))
 
 (defcustom md-mode-heading-scaling-values
-  '(2.0 1.7 1.4 1.1 1.0 1.0)
+  '(1.5 1.3 1.2 1.1 1.0 1.0)
   "Relative face heights for heading levels one through six."
   :type '(list (float :tag "Level 1")
                (float :tag "Level 2")
@@ -1196,6 +1196,31 @@ one."
     (set-marker marker nil))
   (setq md-mode--toc-markers nil))
 
+(defun md-mode--plain-titles (titles)
+  "Return the heading TITLES as the rendered view would show them.
+Leave out faces, comments, footnotes and block identities."
+  (with-temp-buffer
+    (let ((md-render-wiki-links t)
+          (md-render-render-functions nil))
+      (mapcar
+       (lambda (title)
+         (erase-buffer)
+         (insert (replace-regexp-in-string md-syntax-block-id-regexp "" title))
+         (md-render-replace-markup :force t :render-images nil)
+         (let ((plain (string-trim
+                       (replace-regexp-in-string
+                        md-syntax-footnote-regexp ""
+                        (cl-loop
+                         for pos = (point-min) then next
+                         while (< pos (point-max))
+                         for next = (next-single-property-change
+                                     pos 'invisible nil (point-max))
+                         unless (eq (get-text-property pos 'invisible) t)
+                         concat (buffer-substring-no-properties pos next))))))
+           ;; An entry needs text to be visited.
+           (if (string-empty-p plain) title plain)))
+       titles))))
+
 (defun md-mode--toc-refresh ()
   "Refresh the current Markdown TOC buffer."
   (interactive)
@@ -1216,25 +1241,25 @@ one."
                    (md-mode--heading-entries))))
             (if (not entries)
                 (insert "No headings.\n")
-              (dolist (entry entries)
-                (let* ((level (plist-get entry :level))
-                       (marker (plist-get entry :marker))
-                       (begin (point)))
-                  (insert (make-string (* 2 (1- level)) ?\s)
-                          (plist-get entry :title)
-                          "\n")
-                  (add-text-properties
-                   begin (1- (point))
-                   `(md-mode-toc-target ,marker
-                     mouse-face highlight
-                     help-echo "RET or mouse-1: visit heading"
-                     face ((:height 1.0)
-                           ,(intern
-                             (format "md-render-header-%d"
-                                     (min level 6)))
-                           ,(intern
-                             (format "outline-%d" (min level 8))))))
-                  (push marker md-mode--toc-markers))))))
+              (cl-loop
+               for entry in entries
+               for title in (md-mode--plain-titles
+                             (mapcar (lambda (entry) (plist-get entry :title))
+                                     entries))
+               do
+               (let* ((level (plist-get entry :level))
+                      (marker (plist-get entry :marker))
+                      (begin (point)))
+                 ;; Only the indentation shows the level.  Heading faces
+                 ;; would bring their large fonts into a narrow window.
+                 (insert (make-string (* 2 (1- level)) ?\s)
+                         title "\n")
+                 (add-text-properties
+                  begin (1- (point))
+                  `(md-mode-toc-target ,marker
+                                       mouse-face highlight
+                                       help-echo "RET or mouse-1: visit heading"))
+                 (push marker md-mode--toc-markers))))))
         (when (buffer-live-p source)
           (with-current-buffer source
             (setq md-mode--toc-dirty-p nil))))
