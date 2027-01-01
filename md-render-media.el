@@ -34,6 +34,7 @@
 
 (require 'cl-lib)
 (require 'color)
+(require 'md-link)
 (require 'md-render-core)
 (require 'md-render-inline)
 (require 'md-syntax)
@@ -234,39 +235,45 @@ Remote images are downloaded into IMAGE-CACHE-DIRECTORY when it is
 non-nil.  Remote images that cannot be displayed become links; other
 unresolvable images stay literal."
   (md-render--rewrite-matches
-   (md-render--link-markup-regexp :as-image? t) 0 avoid-ranges
+   #'md-link-search 0 avoid-ranges
    (lambda ()
-     (let* ((start (match-beginning 0))
-            (end (match-end 0))
-            (alt (match-string 1))
-            (url (md-render--link-markup-url))
-            (inherited (text-properties-at start))
-            (placeholder (if (string-empty-p alt)
-                             (apply #'propertize " " inherited)
-                           alt))
-            (file (md-render--resolve-image-url url image-cache-directory)))
-       (cond
-        ((md-render--displayable-image-p file)
-         (let ((new-end (md-render--replace-markup start end placeholder)))
-           ;; The source link face on ALT draws a line across the bitmap.
-           (add-face-text-property start new-end '(:underline nil))
-           (add-text-properties
-            start new-end
-            `(display ,(md-render--file-image file)
-                      keymap ,(md-render--visit-map file)
-                      mouse-face highlight))
-           new-end))
-        ((string-match-p "\\`https?://" url)
-         (let ((new-end (md-render--replace-markup
-                         start end
-                         (if (string-empty-p alt)
-                             (apply #'propertize url inherited)
-                           alt))))
-           (add-face-text-property start new-end 'md-render-link)
-           (add-text-properties
-            start new-end
-            `(keymap ,(md-render--link-map url) mouse-face highlight))
-           new-end)))))))
+     (when (< (match-beginning 1) (match-end 1))
+       (md-render--style-image-link image-cache-directory)))))
+
+(defun md-render--style-image-link (image-cache-directory)
+  "Render the current image match, using IMAGE-CACHE-DIRECTORY for downloads."
+  (let* ((start (match-beginning 0))
+         (end (match-end 0))
+         (alt (match-string 2))
+         (url (md-link-match-target))
+         (inherited (text-properties-at start))
+         (placeholder (if (string-empty-p alt)
+                          (apply #'propertize " " inherited)
+                        alt))
+         (file (md-render--resolve-image-url url image-cache-directory)))
+    (cond
+     ((md-render--displayable-image-p file)
+      (let ((new-end (md-render--replace-markup start end placeholder)))
+        ;; The source link face on ALT draws a line across the bitmap.
+        (add-face-text-property start new-end '(:underline nil))
+        (add-text-properties
+         start new-end
+         `(display ,(md-render--file-image file)
+                   keymap ,(md-render--visit-map file)
+                   mouse-face highlight))
+        new-end))
+     ((string-match-p "\\`https?://" url)
+      (let ((new-end (md-render--replace-markup
+                      start end
+                      (if (string-empty-p alt)
+                          (apply #'propertize url inherited)
+                        alt))))
+        (add-face-text-property start new-end 'md-render-link)
+        (add-text-properties
+         start new-end
+         `(keymap ,(md-render--link-map url) mouse-face highlight
+                  md-render-url ,url))
+        new-end)))))
 
 (defun md-render--style-image-paths (avoid-ranges)
   "Display lines that hold only an image path, outside AVOID-RANGES."

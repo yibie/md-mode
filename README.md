@@ -249,13 +249,47 @@ continuations retain their heading styling.
 
 | Key       | Action                                    |
 |-----------|-------------------------------------------|
-| C-c C-l   | Insert or edit a web, file, or email link |
+| C-c C-l   | Insert or edit a web, file, email, image, or custom link |
 | C-c C-i   | Insert or edit an image                   |
 | C-c C-o   | Open the link at point                    |
 | C-c C-s q | Insert a blockquote                       |
 | C-c C-s c | Insert inline code or a fenced code block |
 | C-c C-s a | Insert a GitHub-style callout             |
 | C-c C-v   | Toggle editable source and rendered view  |
+
+Both views follow relative paths, percent-encoded file names, ATX heading
+anchors (`note.md#heading` and `#heading`), and source lines (`file.txt#L12`
+or `file.txt:12`). A numbered line in a rendered Markdown note opens its
+source so the line number matches the file.
+
+### Custom link types
+
+Register a scheme in your Emacs init file. The registration is shared by
+md-mode buffers; it does not change Org, `browse-url` settings, or desktop
+file associations.
+
+```elisp
+(require 'md-link)
+
+(defun my-md-open-doi (id)
+  "Open DOI ID in the browser."
+  (browse-url (concat "https://doi.org/" id)))
+
+(md-link-set-type "doi" :prompt "DOI: " :follow #'my-md-open-doi)
+(md-link-set-type "obsidian" :follow 'system)
+(md-link-set-type "mailto" :follow 'system)
+```
+
+`C-c C-l` lists `doi` and `obsidian`. A follow function receives the payload
+after the colon. To choose the payload from a list, pass a zero-argument
+function as `:read`. Use `:follow 'system` to pass the complete URI to the
+desktop, for example `obsidian://open?vault=Notes`. The desktop must already
+have a handler for that scheme. For a specific app instead of the desktop
+default, register your own follow function. In this example `mailto:` uses
+the desktop mail app from md-mode only.
+
+Custom links are saved as `[label](scheme:payload)`. md-mode does not dispatch
+unregistered custom schemes or execute code from link text.
 
 ## Customization
 
@@ -772,7 +806,7 @@ Run the complete test suite with a TextUI checkout containing
 ```sh
 emacs -Q --batch -L . -L test -L /path/to/textui \
   -l test/md-mode-tests.el -l test/md-align-tests.el \
-  -l test/md-syntax-tests.el \
+  -l test/md-syntax-tests.el -l test/md-link-tests.el \
   -l test/md-block-tests.el -l test/md-block-regression-tests.el \
   -l test/md-block-id-tests.el -l test/md-export-tests.el \
   -l test/md-backlinks-tests.el -l test/md-embed-tests.el \

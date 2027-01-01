@@ -4,6 +4,8 @@
 
 ### Added
 
+- Register custom Markdown URI schemes for `C-c C-l` and follow them from
+  either view with an Emacs function or the desktop's default application.
 - Show notes and blocks as cards on an excali-mode whiteboard, and turn a
   drawn arrow into a Markdown property only after confirmation.
 - `md-act` offers the actions of the objects at point; `md-embark-mode` gives

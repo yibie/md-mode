@@ -1,0 +1,140 @@
+;;; md-link-tests.el --- Test Markdown link parsing and dispatch -*- lexical-binding: t; -*-
+
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
+;;; Commentary:
+
+;; Exercise link insertion and both opening entry points without starting
+;; external applications or reading from a user's workspace.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'ert)
+(require 'md-mode)
+
+(defun md-link-tests--open (target rendered)
+  "Follow TARGET in a temporary source buffer or RENDERED view."
+  (insert "[Link](" target ")\n")
+  (md-mode)
+  (when rendered (md-mode-render))
+  (goto-char (point-min))
+  (search-forward "Lin")
+  (md-mode-open-at-point))
+
+(ert-deftest md-link-type-completes-and-edits-custom-payload ()
+  (let (md-link--types choices edited-from)
+    (md-link-set-type "Ticket+Test" :follow #'identity :prompt "Ticket: "
+                      :read (lambda () "ABC-1"))
+    (with-temp-buffer
+      (md-mode)
+      (cl-letf (((symbol-function 'completing-read)
+                 (lambda (_prompt collection &rest _args)
+                   (setq choices collection)
+                   "ticket+test"))
+                ((symbol-function 'read-string)
+                 (lambda (_prompt &rest _args) "Fix")))
+        (call-interactively (key-binding (kbd "C-c C-l"))))
+      (should (member "ticket+test" choices))
+      (should (equal (buffer-string) "[Fix](ticket+test:ABC-1)"))
+      (goto-char 3)
+      (cl-letf (((symbol-function 'read-string)
+                 (lambda (prompt &optional initial _history default &rest _args)
+                   (if (equal prompt "Ticket: ")
+                       (progn (setq edited-from initial) "ABC-2")
+                     default))))
+        (call-interactively #'md-mode-insert-link))
+      (should (equal edited-from "ABC-1"))
+      (should (equal (buffer-string) "[Fix](ticket+test:ABC-2)")))))
+
+(ert-deftest md-link-type-opens-in-either-view-without-org ()
+  (let (md-link--types payloads)
+    (md-link-set-type "ticket" :follow (lambda (id) (push id payloads)))
+    (dolist (rendered '(nil t))
+      (with-temp-buffer
+        (md-link-tests--open "TICKET:ABC-1#comment" rendered)))
+    (should (equal payloads '("ABC-1#comment" "ABC-1#comment")))))
+
+(ert-deftest md-link-type-system-receives-the-full-uri ()
+  (let ((system-type 'darwin)
+        md-link--types opened)
+    (md-link-set-type "example-app" :follow 'system)
+    (md-link-set-type "mailto" :follow 'system)
+    (cl-letf (((symbol-function 'browse-url-default-macosx-browser)
+               (lambda (uri &optional _new-window) (push uri opened))))
+      (dolist (rendered '(nil t))
+        (with-temp-buffer
+          (md-link-tests--open "example-app://note?id=1" rendered))
+        (with-temp-buffer
+          (md-link-tests--open "mailto:person@example.invalid" rendered))))
+    (should (equal opened '("mailto:person@example.invalid"
+                            "example-app://note?id=1"
+                            "mailto:person@example.invalid"
+                            "example-app://note?id=1")))))
+
+(ert-deftest md-link-type-rejects-unregistered-and-built-in-types ()
+  (let (md-link--types)
+    (should-error (md-link-set-type "md-block" :follow 'system) :type 'user-error)
+    (should-error (md-link-set-type "not a scheme" :follow 'system)
+                  :type 'user-error)
+    (cl-letf (((symbol-function 'browse-url)
+               (lambda (&rest _args) (ert-fail "Unexpected browser dispatch"))))
+      (dolist (rendered '(nil t))
+        (with-temp-buffer
+          (should-error (md-link-tests--open "unregistered:payload" rendered)
+                        :type 'user-error))))))
+
+(ert-deftest md-link-parses-balanced-and-escaped-destinations ()
+  (dolist (destination '("https://example.invalid/a_(b(c))"
+                         "https://example.invalid/a_\\(b\\)"
+                         "<https://example.invalid/a_(b)>"))
+    (dolist (rendered '(nil t))
+      (let (opened)
+        (cl-letf (((symbol-function 'browse-url)
+                   (lambda (url &rest _args) (setq opened url))))
+          (with-temp-buffer
+            (md-link-tests--open destination rendered)
+            (when rendered (should (equal (buffer-string) "Link\n")))))
+        (should (equal opened (if (string-search "b(c)" destination)
+                                  "https://example.invalid/a_(b(c))"
+                                "https://example.invalid/a_(b)")))))))
+
+(ert-deftest md-link-opens-relative-files-and-line-suffixes-in-either-view ()
+  (let ((dir (make-temp-file "md-link-tests-" t))
+        (auto-mode-alist '(("\\.md\\'" . md-mode))))
+    (unwind-protect
+        (let ((default-directory (file-name-as-directory dir)))
+          (write-region "One\nTwo\nThree\n" nil "code.txt" nil 'silent)
+          (write-region "# Start\n\n## Café Room\n" nil "my note.md" nil 'silent)
+          (save-window-excursion
+            (dolist (rendered '(nil t))
+              (dolist (case '(("code.txt:2" "code.txt" 2)
+                              ("code.txt#L2" "code.txt" 2)
+                              ("file:code.txt#L3" "code.txt" 3)
+                              ("my%20note.md" "my note.md" nil)
+                              ("my%20note.md#caf%C3%A9-room" "my note.md" 3)))
+                (with-temp-buffer
+                  (md-link-tests--open (nth 0 case) rendered)
+                  (should (equal buffer-file-name (expand-file-name (nth 1 case))))
+                  (when (nth 2 case)
+                    (should (= (line-number-at-pos) (nth 2 case)))))))))
+      (dolist (file '("code.txt" "my note.md"))
+        (when-let* ((buffer (get-file-buffer (expand-file-name file dir))))
+          (kill-buffer buffer)))
+      (delete-directory dir t))))
+
+(ert-deftest md-link-opens-same-note-anchors-without-changing-view ()
+  (dolist (rendered '(nil t))
+    (with-temp-buffer
+      (insert "[Link](#a-heading-1)\n\n## A **heading**\n\n"
+              "```text\n## A heading\n```\n\n## A heading")
+      (md-mode)
+      (when rendered (md-mode-render))
+      (goto-char (point-min))
+      (search-forward "Lin")
+      (md-mode-open-at-point)
+      (should (looking-at (if rendered "A heading\\'" "## A heading\\'")))
+      (should (eq (bound-and-true-p md-render-view-mode) rendered)))))
+
+(provide 'md-link-tests)
+;;; md-link-tests.el ends here
