@@ -84,10 +84,13 @@ Optional Rendered-view integrations:
   Chromium installation.
 - Fenced `plantuml`/`puml` diagrams: the local PlantUML CLI.
 - Fenced `dot`/`graphviz` diagrams: the local Graphviz `dot` executable.
+- Fenced `typst`/`typ` snippets: the local `typst` executable and a graphical
+  Emacs with SVG support. Automatic compilation is off by default.
 
 All integrations render asynchronously and cache generated images under
 `md-render-cache-directory`. Missing tools leave math literal or diagrams as
-normal source blocks. No document content is sent to a remote service.
+normal source blocks. Typst can download imported packages; preview only
+trusted snippets.
 PlantUML runs with its `SANDBOX` security profile, and Graphviz runs in its
 restricted server mode to limit external resource loading.
 
@@ -293,6 +296,8 @@ Local media rendering:
 | `md-render-plantuml-command` | `"plantuml"` | Select the PlantUML executable |
 | `md-render-graphviz-enabled` | `t` | Render Graphviz fenced blocks |
 | `md-render-graphviz-command` | `"dot"` | Select the Graphviz executable |
+| `md-render-typst-enabled` | `nil` | Automatically preview trusted Typst fences in Rendered view |
+| `md-render-typst-command` | `"typst"` | Select the Typst executable |
 | `md-render-cache-directory` | `(locate-user-emacs-file "md-render/")` | Store generated preview files |
 
 Advanced renderer integration:
@@ -415,6 +420,38 @@ Here is a ready-to-copy configuration with the main commands grouped under
   (md-mode-toc-width 30))
 ```
 
+## Typst snippets and export
+
+```typst
+#align(center)[A familiar identity]
+$ a^2 + b^2 = c^2 $
+```
+
+Place point in a complete backtick fence labeled `typst` or `typ` and use
+`M-x md-typst-preview`.
+In either view this compiles only that snippet into an asynchronous SVG
+preview in a separate buffer. The compiler uses a fresh temporary project
+root, not the note directory. Use self-contained, single-page snippets.
+For trusted notes only, set `md-render-typst-enabled` to `t` to preview
+all matching fences in Rendered view.
+
+On a Markdown formula such as `$x^2$` or `$$\frac{1}{x}$$`, the same command
+translates the formula through Pandoc, then previews the result with Typst.
+It does not change the default LaTeX renderer. Use a `typst` fence for native
+Typst syntax.
+
+`M-x md-export-typst` uses Pandoc's Typst writer (`--sandbox`) on the entire
+current Markdown source, including unsaved edits, in either view. The result
+is an editable buffer you can save as `.typ`. Block ID comments are omitted;
+fenced examples remain code, not executable Typst.
+
+`M-x md-export-typst-pdf` compiles that conversion with the local Typst
+CLI. Pick a new local `.pdf` name. Existing files are not overwritten.
+The compiler runs in an empty project, so images and other assets next to
+the note are not available. For notes with external assets, save the
+`.typ` source and compile it in the intended project. Neither command
+modifies the Markdown note.
+
 ## Current scope
 
 `md-mode` is an early-stage, focused package rather than a drop-in replacement
@@ -458,6 +495,11 @@ Typing at the end of a line keeps the identity working. When comments are
 visible, cutting and pasting treat them as ordinary text and can break or duplicate
 an ID. `M-q` is the ordinary Emacs command and can break an ID in either state.
 
+For text with a fixed line width, `M-x md-export-hard-wrap` shows a separate
+copy with plain paragraphs broken at a column and without identity comments.
+The note itself does not change. See
+[Hard-wrapped copy](docs/block-links.md#hard-wrapped-copy).
+
 Start with the [isolated trial and safety limits](docs/block-links.md), not
 with a real note collection. Loading the package does not scan or mark notes.
 
@@ -469,7 +511,7 @@ Run the complete test suite:
 emacs -Q --batch -L . -L test -L /path/to/textui \
   -l test/md-mode-tests.el -l test/md-syntax-tests.el \
   -l test/md-block-tests.el -l test/md-block-regression-tests.el \
-  -l test/md-block-id-tests.el \
+  -l test/md-block-id-tests.el -l test/md-export-tests.el \
   -f ert-run-tests-batch-and-exit
 ```
 

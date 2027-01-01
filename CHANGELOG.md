@@ -6,6 +6,9 @@
 
 - Opt-in persistent block IDs, links to blocks, and block moves within and
   across notes with recovery and undo. IDs stay hidden in both views.
+- Preview Typst fences and Markdown formulas with Typst, and export notes as
+  Typst source or PDF. Compiling fences automatically is off by default.
+- Hard-wrapped export in a separate buffer without rewriting the original.
 
 ### Fixed
 
@@ -26,6 +29,7 @@
 - Save, auto-save and restore the original Markdown from an unedited rendered
   view instead of rebuilding it from the rendered text.
 - Draw the horizontal lines of tables without gaps before the joints.
+- Draw no link underline across displayed images.
 
 ### Changed
 
