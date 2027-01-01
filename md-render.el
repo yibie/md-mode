@@ -44,7 +44,7 @@
 ;;   md-render-block   rules, callouts, quotes, source panels and layout
 ;;   md-render-media   images, math and diagram previews
 ;;   md-render-table   text-grid tables and the TextUI table widget
-;;   md-align          text measured in pixels
+;;   md-align          columns measured in pixels, shared with other views
 
 ;;; Code:
 

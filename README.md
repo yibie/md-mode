@@ -46,7 +46,8 @@ window is resized](https://github.com/yibie/md-mode/releases/download/v0.4.1/md-
 - **No required preview toolchain.** The core in-buffer renderer needs no
   Pandoc, browser, or external Markdown processor. Optional local tools add
   previews for LaTeX math, Mermaid, PlantUML, and Graphviz diagrams.
-- **Small and self-contained.** `md-mode` depends only on Emacs 29.1 or newer.
+- **Task planner.** Plan a day on a time grid, compare seven days, or
+  schedule several Markdown checkboxes together without saving their notes.
 
 ## Compared with markdown-mode
 
@@ -392,12 +393,14 @@ one:
 
 ```elisp
 (add-hook 'md-mode-hook #'variable-pitch-mode)
+(add-hook 'md-database-mode-hook #'variable-pitch-mode)
 ```
 
-In graphical frames, each cell is measured as it is drawn. Table borders and
-the Markdown source of a table stay in `fixed-pitch`. Inline code looks the
-same inside and outside tables: its font is that of `md-render-inline-code`.
-To keep all text of rendered tables in a fixed-pitch font:
+In graphical frames, each cell is measured as it is drawn and the next one
+starts at a fixed position. Table borders and the Markdown source of a table
+stay in `fixed-pitch`. Inline code looks the same inside and outside tables:
+its font is that of `md-render-inline-code`. To keep all text of rendered
+tables in a fixed-pitch font:
 
 ```elisp
 (set-face-attribute 'md-render-table nil :inherit 'fixed-pitch)
@@ -491,6 +494,12 @@ Set `md-block-directory` to a local collection of `.md` files. Start with the
 | `C-c b n` / `C-c b f` | New draft / switch note |
 | `C-c b /` / `C-c b a` | Search text / incoming and outgoing references |
 | `C-c b p` / `C-c b P` | Inspect note or block properties / set one note field |
+| `C-c b d` / `C-c b D` | Browse notes / query effective properties by object scope |
+| `C-c b #` | Browse a tag path and its descendants |
+| `C-c b t p` / `C-c b t s` / `C-c b t d` | Set priority / planned day / deadline on the task at point |
+| `C-c b T` / `C-c b A` / `C-c b C` | TODO list / agenda / month calendar |
+| `C-c b A 1` / `C-c b A 2` | Daily timeline / seven-day planner with TextUI |
+| `C-c b K` | Open a Kanban board grouped by a note property |
 | `C-c b s` / `C-c b S` | Edit an embedded block / undo its last applied edit |
 
 Try [typed properties and tasks](docs/properties.md) in a disposable note:
@@ -507,11 +516,57 @@ project:: Winter
   priority:: A
 ```
 
+Both views show the task's priority and dates beside its title. Click a
+label to edit it. In source, type `/` at the end of a task title and press
+`TAB` to add a field. `C-c b v` reveals the underlying lines. Past deadlines
+turn red on unfinished tasks. See [inline task controls](docs/properties.md#inline-task-controls).
+
+In a workspace, `#writing/book/review` appears as `#review`. The full path
+stays in Markdown and in copies. Move into a tag in source to expand it,
+or press `C-c b v` to see all paths. Click a tag or press `C-c C-o` on it
+to browse matches. Type `#` and press `TAB` when paths are offered.
+Filtering by `#writing` includes the review task but not its untagged
+neighbors. See [nested tags](docs/properties.md#nested-tags).
+
+With `textui-planner.el` on the load path, open `M-x md-task-today` or
+`M-x md-task-week`. In the agenda use `4` for unscheduled tasks. Mark one
+with `m`, press `1`, move to an empty slot and press `s`. The change stays
+in the source draft. A deadline never stretches the task across several
+days: use an explicit `end::` for that. See the
+[planner keys and date rules](docs/properties.md#task-planner).
+
 For the full panel, press `C-c b p` on the task. Use `TAB` to select a field, `RET` to edit,
 `b` for the block at point and `N` for note front matter. In source, use
 `::` and `M-TAB` on a continuation line after preparing completions.
 Type declarations, defaults, relationships and opt-in inheritance do not
 require putting an ID on every block. Edits stay in the draft until saved.
+
+The table, graph and reference lists share an index. With Emacs SQLite
+support, saved metadata is cached locally; unsaved edits stay in memory.
+The first interactive scan runs in a separate batch Emacs. To keep even
+saved metadata in memory, set `md-store-backend` to `memory` before use.
+In the table, press `F` repeatedly to combine exact, numeric and tag
+conditions. Use `u` to remove the last condition, `c` to clear all, and
+`[` / `]` to page through globally sorted results. Use `g` after external
+changes. The first build runs on demand, not on startup or while typing.
+No external database service or additional package is needed.
+
+For a [grouped summary](docs/workspace.md#groups-and-statistics), press
+`G` to group by a property such as `status`, then `A` to summarize a
+numeric property such as `rating`. Counts, sum, average, minimum and maximum
+cover **all filtered notes**, including drafts, before paging. Press
+`RET` on a group to inspect its notes and `b` to return.
+
+Press `K` in the table to open the [Kanban view](docs/workspace.md#kanban)
+with its current rules. Select with arrows, `RET` to visit, `m` to move
+a note and `U` to undo the latest move. Moves edit unsaved Markdown drafts.
+This optional view needs a TextUI checkout with `textui-tiles.el`.
+
+Press `C` to choose columns in order, `V` to save the current rules as a
+[named view](docs/workspace.md#named-views), and `v` to switch views.
+From a note, `C-u C-c b d` opens a saved view directly. Views store rules
+and literal filter values, not result rows, in private local JSON files
+separate from the rebuildable index.
 
 The [workspace guide](docs/workspace.md) covers shortcuts, supported front
 matter, conflict checks, unsaved edits and navigation in narrow windows.
@@ -559,14 +614,16 @@ with a real note collection. Loading the package does not scan or mark notes.
 
 ## Development
 
-Run the complete test suite:
+Run the complete test suite with a TextUI checkout containing
+`textui-tiles.el` and `textui-planner.el`:
 
 ```sh
 emacs -Q --batch -L . -L test -L /path/to/textui \
-  -l test/md-mode-tests.el -l test/md-syntax-tests.el \
-  -l test/md-block-tests.el -l test/md-block-regression-tests.el \
-  -l test/md-block-id-tests.el -l test/md-export-tests.el \
-  -l test/md-backlinks-tests.el -l test/md-embed-tests.el \
+  -l test/md-mode-tests.el -l test/md-align-tests.el \
+  -l test/md-syntax-tests.el -l test/md-block-tests.el \
+  -l test/md-block-regression-tests.el -l test/md-block-id-tests.el \
+  -l test/md-export-tests.el -l test/md-backlinks-tests.el \
+  -l test/md-embed-tests.el \
   -f ert-run-tests-batch-and-exit
 ```
 
@@ -579,7 +636,7 @@ The renderer is split by concern and built on TextUI:
 | `md-render-inline.el` | Emphasis, headings, inline code, links |
 | `md-render-block.el` | Rules, callouts, block quotes, source panels, continuation layout |
 | `md-render-media.el` | Images, LaTeX math and diagram previews |
-| `md-align.el` | Measuring text in pixels; independent of Markdown |
+| `md-align.el` | Measuring, cutting and aligning text in pixels; independent of Markdown |
 | `md-render-table.el` | Text-grid tables and the TextUI `md-render-table-widget` |
 
 Earlier versions of `md-render.el` were adapted from
