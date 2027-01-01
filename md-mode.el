@@ -46,6 +46,7 @@
 (require 'textui)
 
 (declare-function md-block-open-link "md-block" (target))
+(declare-function md-store-note-saved "md-store" ())
 
 (defgroup md nil
   "Edit and render Markdown buffers."
@@ -225,10 +226,27 @@ not load or require `markdown-mode'."
 (autoload 'md-block-copy "md-block" nil t)
 (autoload 'md-block-add-id "md-block" nil t)
 (autoload 'md-block-insert-link "md-block" nil t)
+(autoload 'md-block-insert-embed "md-embed" nil t)
+(autoload 'md-block-visit-embed "md-embed" nil t)
+(autoload 'md-embed-prepare-render "md-embed")
 (autoload 'md-block-jump "md-block" nil t)
 (autoload 'md-block-show-backlinks "md-block" nil t)
+(autoload 'md-block-backlinks-mode "md-backlinks" nil t)
+(autoload 'md-block-refresh-backlinks "md-backlinks" nil t)
+(autoload 'md-block-toggle-backlinks "md-backlinks" nil t)
+(autoload 'md-block-visit-backlink "md-backlinks" nil t)
 (autoload 'md-block-move-to "md-block-move" nil t)
 (autoload 'md-block-undo-move "md-block-move" nil t)
+(autoload 'md-notes-command-menu "md-notes" nil t)
+(autoload 'md-notes-switch "md-notes" nil t)
+(autoload 'md-notes-new "md-notes" nil t)
+(autoload 'md-notes-search "md-notes" nil t)
+(autoload 'md-notes-references "md-notes" nil t)
+(autoload 'md-block-edit-embed "md-embed-edit" nil t)
+(autoload 'md-block-undo-embed-edit "md-embed-edit" nil t)
+(autoload 'md-store-refresh "md-store" nil t)
+(autoload 'md-property-refresh-completions "md-store" nil t)
+(autoload 'md-store-clear "md-store" nil t)
 (autoload 'md-block-recover "md-block-move" nil t)
 (autoload 'md-export-hard-wrap "md-export" nil t)
 (autoload 'md-export-typst "md-export" nil t)
@@ -240,8 +258,19 @@ not load or require `markdown-mode'."
   "w" #'md-block-copy
   "i" #'md-block-add-id
   "l" #'md-block-insert-link
+  "E" #'md-block-insert-embed
+  "s" #'md-block-edit-embed
+  "S" #'md-block-undo-embed-edit
+  "f" #'md-notes-switch
+  "n" #'md-notes-new
+  "/" #'md-notes-search
+  "a" #'md-notes-references
   "j" #'md-block-jump
   "b" #'md-block-show-backlinks
+  "B" #'md-block-backlinks-mode
+  "g" #'md-block-refresh-backlinks
+  "e" #'md-block-toggle-backlinks
+  "o" #'md-block-visit-backlink
   "x" #'md-block-move-to
   "u" #'md-block-undo-move
   "r" #'md-block-recover
@@ -281,7 +310,8 @@ not load or require `markdown-mode'."
   "C-c C-i" #'md-mode-insert-image
   "C-c C-s" md-mode-style-map
   "C-c C-v" #'md-mode-toggle-markup
-  "C-c b" md-mode-block-map)
+  "C-c b" md-mode-block-map
+  "C-c /" #'md-notes-command-menu)
 
 (defvar-keymap md-render-view-map
   :doc "Keymap active while an `md-mode' buffer shows rendered Markdown."
@@ -2693,6 +2723,9 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
         ;; at their start, near the original reading position.
         (save-excursion
           (with-silent-modifications
+            (goto-char (point-min))
+            (when (search-forward "<!-- md-embed -->" nil t)
+              (md-embed-prepare-render))
             (md-render-replace-markup :force t :defer-tables t)
             (md-mode--attach-table-widgets))))
       (md-mode--keep-source source)
@@ -2741,6 +2774,7 @@ Reset the pending state on every save, including retries after a failure."
 
 (defun md-mode--after-save ()
   "Restore the rendered view after a successful save."
+  (when (featurep 'md-store) (md-store-note-saved))
   (when md-mode--render-after-save-p
     (setq md-mode--render-after-save-p nil)
     (md-mode-render)))
