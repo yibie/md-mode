@@ -22,6 +22,7 @@
 (require 'tabulated-list)
 (require 'md-mode)
 (require 'md-block)
+(require 'md-embed)
 (require 'md-notes)
 (require 'md-store)
 
@@ -118,6 +119,165 @@ Offer to create a name that has no note or concept entry yet."
                             name md-store-concept-file))
           (md-wiki-create name))
          (t (message "“%s” stays uncreated" name))))))))
+
+;;;; Showing embeds
+
+(defcustom md-wiki-embed-lines 20
+  "How many lines of a note an embed such as \"![[note]]\" shows at most."
+  :type 'natnum
+  :group 'md-block)
+
+(defun md-wiki--attachments (root)
+  "Return a table of the images below ROOT by their lower-case file names.
+Of two images with one name, keep the one with the shorter path.  Leave
+out hidden names and symbolic links, as for notes."
+  (let ((table (make-hash-table :test #'equal))
+        (pending (list root)))
+    (while pending
+      (dolist (file (ignore-errors
+                      (directory-files (pop pending) t "\\`[^.]")))
+        (cond
+         ((file-symlink-p file))
+         ((file-directory-p file) (push file pending))
+         ((member (downcase (or (file-name-extension file) ""))
+                  image-file-name-extensions)
+          (let* ((name (downcase (file-name-nondirectory file)))
+                 (known (gethash name table)))
+            (when (or (null known) (< (length file) (length known))
+                      (and (= (length file) (length known))
+                           (string< file known)))
+              (puthash name file table)))))))
+    table))
+
+(defun md-wiki--excerpt (source fragment)
+  "Return the part of the note SOURCE that FRAGMENT names, or nil.
+A nil FRAGMENT means the note without its front matter.  Otherwise it is
+a heading, which stands for its section, or \"^name\", which stands for
+the paragraph or list item of that name."
+  (with-temp-buffer
+    (insert source)
+    (goto-char (point-min))
+    (cond
+     ((null fragment)
+      (buffer-substring (or (plist-get (car (md-syntax-nodes 'front-matter))
+                                       :end)
+                            (point-min))
+                        (point-max)))
+     ((string-prefix-p "^" fragment)
+      (let ((case-fold-search t))
+        (when (re-search-forward
+               (concat "\\(?:^\\|[ \t]\\)" (regexp-quote fragment) "[ \t]*$")
+               nil t)
+          (goto-char (match-beginning 0))
+          ;; A name on a line of its own follows its block.
+          (skip-chars-backward " \t\n")
+          (let ((end (point)))
+            (buffer-substring
+             (if (re-search-backward "^[ \t]*$" nil t) (pos-bol 2) (point-min))
+             end)))))
+     (t
+      (let* ((title (md-store-link-normalize
+                     (string-trim (car (last (split-string fragment "#" t))))))
+             (nodes (md-syntax-nodes 'heading))
+             (tail (seq-drop-while
+                    (lambda (node)
+                      (not (equal title (md-store-link-normalize
+                                         (md-wiki--title node)))))
+                    nodes)))
+        (when-let* ((heading (car tail)))
+          (buffer-substring
+           (plist-get heading :begin)
+           (or (plist-get (seq-find (lambda (node)
+                                      (<= (plist-get node :level)
+                                          (plist-get heading :level)))
+                                    (cdr tail))
+                          :begin)
+               (point-max)))))))))
+
+(defun md-wiki--card (text caption)
+  "Return TEXT beside a rule and above CAPTION, for display.
+Show at most `md-wiki-embed-lines' lines of it."
+  (let* ((rule (concat (propertize "│" 'face 'md-embed-rule) "  "))
+         (plain (md-embed-plain-text
+                 (replace-regexp-in-string
+                  (concat " <!-- md-block:[^\n]*? -->"
+                          "\\|\\(?:^\\|[ \t]+\\)\\^[[:alnum:]-]+[ \t]*$")
+                  "" text t t)))
+         (lines (split-string
+                 (string-trim
+                  (replace-regexp-in-string "\n\\{3,\\}" "\n\n" plain t t))
+                 "\n"))
+         (more (> (length lines) md-wiki-embed-lines)))
+    (concat (mapconcat (lambda (line) (concat rule line))
+                       (append (seq-take lines md-wiki-embed-lines)
+                               (and more '("…")))
+                       "\n")
+            "\n" rule
+            (propertize (concat "↗  " caption) 'face 'md-embed-origin))))
+
+(defun md-wiki--note-source (file)
+  "Return the current source of the note FILE, or nil if it cannot be read."
+  (condition-case nil
+      (if-let* ((buffer (get-file-buffer file)))
+          (with-current-buffer buffer (md-block--source))
+        (plist-get (md-block--read-note file) :source))
+    (error nil)))
+
+;;;###autoload
+(defun md-wiki-embedder (file)
+  "Return a function that says what the embeds in the note FILE show.
+It is a value for `md-render-embed-function'.  An image is looked for
+beside the note, then at that path in the workspace, then by its name
+anywhere in the workspace.  A note shows as an excerpt; only notes in
+the workspace can embed notes."
+  (let* ((root (and (bound-and-true-p md-block-directory)
+                    (ignore-errors (md-block--root))))
+         (root (and root (file-in-directory-p file root) root))
+         (store 'unknown)
+         attachments)
+    (lambda (content)
+      (pcase-let ((`(,path ,fragment ,label) (md-syntax-wiki-parts content)))
+        (if (member (downcase (or (file-name-extension path) ""))
+                    image-file-name-extensions)
+            (when-let* ((image
+                         (or (seq-find
+                              #'file-regular-p
+                              (delq nil
+                                    (list (expand-file-name
+                                           path (file-name-directory file))
+                                          (and root (expand-file-name
+                                                     (string-remove-prefix
+                                                      "/" path)
+                                                     root)))))
+                             (and root
+                                  (gethash
+                                   (downcase (file-name-nondirectory path))
+                                   (or attachments
+                                       (setq attachments
+                                             (md-wiki--attachments root))))))))
+              (append (list 'image image)
+                      (if (string-match "\\`\\([0-9]+\\)\\(?:x\\([0-9]+\\)\\)?\\'"
+                                        (or label ""))
+                          (list (string-to-number (match-string 1 label))
+                                (and (match-string 2 label)
+                                     (string-to-number
+                                      (match-string 2 label))))
+                        (list nil nil))))
+          ;; A note that embeds a part of itself shows the link.
+          (when-let* ((root)
+                      (name (md-store-link-name content))
+                      (store (if (eq store 'unknown)
+                                 (setq store (ignore-errors (md-store-sync)))
+                               store))
+                      (target (md-store-resolve-name store file name))
+                      ((file-name-absolute-p target))
+                      (source (md-wiki--note-source target))
+                      (text (md-wiki--excerpt source fragment)))
+            (list 'text
+                  (md-wiki--card
+                   text
+                   (concat (file-name-base target)
+                           (and fragment (concat "   ·   " fragment)))))))))))
 
 ;;;; Creating concept entries
 

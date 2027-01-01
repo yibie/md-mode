@@ -57,13 +57,29 @@
 
 ;;;; Callouts
 
-(defconst md-render--callout-kinds
-  '((NOTE "Note" font-lock-constant-face)
-    (TIP "Tip" success)
-    (IMPORTANT "Important" font-lock-keyword-face)
-    (WARNING "Warning" warning)
-    (CAUTION "Caution" error))
-  "GitHub callout kinds with their titles and accent faces.")
+(defconst md-render--callout-accents
+  '(("note" . font-lock-constant-face)
+    ("info" . font-lock-constant-face)
+    ("todo" . font-lock-constant-face)
+    ("abstract" . success) ("summary" . success) ("tldr" . success)
+    ("tip" . success) ("hint" . success)
+    ("success" . success) ("check" . success) ("done" . success)
+    ("important" . font-lock-keyword-face)
+    ("example" . font-lock-keyword-face)
+    ("question" . warning) ("help" . warning) ("faq" . warning)
+    ("warning" . warning) ("attention" . warning)
+    ("caution" . error)
+    ("failure" . error) ("fail" . error) ("missing" . error)
+    ("danger" . error) ("error" . error) ("bug" . error)
+    ("quote" . shadow) ("cite" . shadow))
+  "Callout types of GitHub and Obsidian with their accent faces.
+Types are in lower case.  Any other type looks like a note.")
+
+(defconst md-render--callout-regexp
+  "\\(\\[!\\([[:alnum:]_-]+\\)\\]\\([+-]?\\)[ \t]*\\)\\([^\n]*\\)"
+  "Regexp for the marker of a callout and the title after it.
+Group 1 is the marker with the blanks after it, 2 its type, 3 the sign
+that says whether the callout starts open or folded, and 4 the title.")
 
 (defun md-render--panel-prefix (face)
   "Return the line prefix of a tinted panel drawn in FACE.
@@ -93,43 +109,92 @@ as on some terminals, fall back to `md-render-callout'."
           md-render-callout)
       'md-render-callout)))
 
+(defun md-render--callout-accent (type)
+  "Return the accent face of callouts of TYPE."
+  (alist-get (downcase type) md-render--callout-accents
+             'font-lock-constant-face nil #'equal))
+
+(defun md-render--toggle-callout ()
+  "Fold or unfold the callout whose title is at point."
+  (interactive)
+  (when-let* ((fold (get-text-property (point) 'md-render-callout-fold))
+              (title (text-property-any (point-min) (point-max)
+                                        'md-render-callout-fold fold))
+              (start (text-property-any (point-min) (point-max)
+                                        'md-render-callout-body fold))
+              (end (next-single-property-change
+                    start 'md-render-callout-body nil (point-max)))
+              (shown (get-text-property title 'display)))
+    (let ((hide (not (get-text-property start 'invisible))))
+      (with-silent-modifications
+        (put-text-property
+         title (next-single-property-change title 'display) 'display
+         (concat (propertize (if hide "▸" "▾")
+                             'face (get-text-property 0 'face shown))
+                 (substring shown 1)))
+        (put-text-property start end 'invisible hide)))))
+
+(defun md-render--callout-title (fold face)
+  "Show the callout marker just matched as a title in FACE.
+Match `md-render--callout-regexp' first.  The type is the title unless
+the marker has one.  A non-nil FOLD marks a callout that can be folded,
+and it is shown after a sign for that.  Return the sign, or nil."
+  (let* ((start (match-beginning 1))
+         (end (match-end 0))
+         (sign (and fold (if (equal (match-string 3) "-") "▸" "▾")))
+         (given (< (match-beginning 4) (match-end 4)))
+         (shown (concat (and sign (concat sign " "))
+                        (unless given
+                          (capitalize (match-string-no-properties 2))))))
+    (put-text-property start (match-end 1) 'display
+                       (propertize shown 'face face))
+    (add-face-text-property (match-beginning 4) end face)
+    (when fold
+      (add-text-properties
+       start end
+       `(md-render-callout-fold ,fold
+                                keymap ,(md-render--action-map
+                                         #'md-render--toggle-callout)
+                                mouse-face highlight)))
+    sign))
+
 (defun md-render--style-callouts (avoid-ranges)
-  "Render GitHub callout blocks outside AVOID-RANGES."
-  (let ((case-fold-search nil))
+  "Render the callouts of GitHub and Obsidian outside AVOID-RANGES."
+  (let ((case-fold-search nil)
+        (regexp (concat "^[ \t]*\\(>[ \t]*\\)" md-render--callout-regexp "\n")))
     (goto-char (point-min))
-    (while (re-search-forward
-            (concat "^[ \t]*\\(>[ \t]+\\)\\(\\[!"
-                    "\\(NOTE\\|TIP\\|IMPORTANT\\|WARNING\\|CAUTION\\)"
-                    "\\]\\)[ \t]*\n")
-            nil t)
-      (let ((start (match-beginning 0))
-            (marker-end (match-end 1))
-            (title-start (match-beginning 2))
-            (title-end (match-end 2))
-            (kind (intern (match-string-no-properties 3))))
+    (while (re-search-forward regexp nil t)
+      (let ((start (match-beginning 0)))
         (unless (md-render-in-avoid-range-p start (point) avoid-ranges)
           (while (looking-at "[ \t]*>[^\n]*\n")
             (goto-char (match-end 0)))
-          (goto-char
-           (md-render--decorate-callout
-            :start start :end (point) :kind kind
-            :title-start title-start :title-end title-end
-            :first-marker-end marker-end)))))))
+          (goto-char (md-render--decorate-callout start (point))))))))
 
-(cl-defun md-render--decorate-callout
-    (&key start end kind title-start title-end first-marker-end)
-  "Draw the callout from START to END as a KIND panel and return its end.
-TITLE-START and TITLE-END bound the `[!KIND]' marker, which shows the
-kind's title.  Each line's `>' and the blank after it become the
-panel's left padding; on the first line the padding runs to
-FIRST-MARKER-END.  Like a source panel, the callout gets a padding
-line above and below; they are decoration without Markdown source."
-  (pcase-let* ((`(,title ,accent) (alist-get kind md-render--callout-kinds))
-               (face (md-render--callout-face accent))
-               (padding (propertize "  " 'face face))
-               (prefix (concat "  " padding))
-               (carried (md-render--carry-properties start))
-               (end (copy-marker end)))
+(defun md-render--decorate-callout (start end)
+  "Draw the callout from START to END as a panel and return its end.
+
+Each line's `>' and the blank after it become the panel's left padding.
+A further `>' shows as a bar, and the marker of a callout after it as a
+title.  Like a source panel, the callout gets a padding line above and
+below; they are decoration without Markdown source."
+  (goto-char start)
+  (looking-at "[ \t]*>[ \t]*")
+  (goto-char (match-end 0))
+  (looking-at md-render--callout-regexp)
+  (let* ((type (match-string-no-properties 2))
+         (kind (intern (upcase type)))
+         (accent (md-render--callout-accent type))
+         (face (md-render--callout-face accent))
+         (title-face `(md-render-callout-title ,accent ,@(ensure-list face)))
+         (fold (and (< (match-beginning 3) (match-end 3)) (list kind)))
+         (first-marker-end (match-beginning 1))
+         (body (match-end 0))
+         (padding (propertize "  " 'face face))
+         (prefix (concat "  " padding))
+         (bar (concat (propertize "┃" 'face 'md-render-blockquote-bar) " "))
+         (carried (md-render--carry-properties start))
+         (end (copy-marker end))
+         (folded (equal (md-render--callout-title fold title-face) "▸")))
     (add-face-text-property start end face t)
     (add-text-properties
      start end
@@ -138,10 +203,9 @@ line above and below; they are decoration without Markdown source."
                          line-prefix "  "
                          wrap-prefix ,prefix
                          rear-nonsticky (md-render-callout md-render-frozen)))
-    (put-text-property
-     title-start title-end 'display
-     (propertize title 'face `(md-render-callout-title ,accent ,@(ensure-list
-                                                                  face))))
+    (when (and fold (< body (1- end)))
+      (add-text-properties body (1- end)
+                           `(md-render-callout-body ,fold invisible ,folded)))
     (save-excursion
       (goto-char start)
       (while (< (point) end)
@@ -150,7 +214,17 @@ line above and below; they are decoration without Markdown source."
                              (if (= (point) start)
                                  first-marker-end
                                (match-end 1))
-                             'display padding))
+                             'display padding)
+          (goto-char (match-end 1))
+          (while (looking-at ">[ \t]?")
+            (put-text-property (point) (match-end 0) 'display bar)
+            (goto-char (match-end 0)))
+          (when (and (> (pos-bol) start)
+                     (looking-at md-render--callout-regexp))
+            (md-render--callout-title
+             nil `(md-render-callout-title
+                   ,(md-render--callout-accent
+                     (match-string-no-properties 2))))))
         (forward-line 1)))
     (let ((pad (lambda ()
                  (let ((from (point)))

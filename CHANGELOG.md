@@ -6,6 +6,10 @@
 
 - Run the fenced code block at point with `C-c C-c` and keep its output below it.
   Org Babel runs the code, in the languages enabled there.
+- Show what `![[picture.png]]`, `![[note]]`, `![[note#Heading]]` and
+  `![[note#^name]]` stand for in Rendered view.
+- Render callouts as Obsidian writes them: any type in any case, a title of
+  their own, `+` and `-` to fold them, and callouts inside callouts.
 - Read more of Obsidian's syntax: `==highlights==`, `%%comments%%`, footnotes
   and custom task states such as `- [/]`.
 - Register custom Markdown URI schemes for `C-c C-l` and follow them from

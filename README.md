@@ -261,7 +261,7 @@ continuations retain their heading styling.
 | C-c C-o   | Open the link at point                    |
 | C-c C-s q | Insert a blockquote                       |
 | C-c C-s c | Insert inline code or a fenced code block |
-| C-c C-s a | Insert a GitHub-style callout             |
+| C-c C-s a | Insert a callout that GitHub also shows   |
 | C-c C-v   | Toggle editable source and rendered view  |
 
 Both views follow relative paths, percent-encoded file names, ATX heading
@@ -480,10 +480,17 @@ Here is a ready-to-copy configuration with the main commands grouped under
 | `text[^1]` and `[^1]: note` | Links to each other. `C-c C-o` or a click goes to the note and back, in both views. |
 | `text^[note]` | The note in small type, where it stands |
 | `- [/] text` | A task, shown as written |
+| `![[picture.png]]`, `![[picture.png\|200]]` | The image, 200 pixels wide in the second case. It is looked for beside the note, then at that path in the workspace, then by its name anywhere in the workspace |
+| `![[note]]`, `![[note#Heading]]`, `![[note#^name]]` | An excerpt of the note, the section or the named block, as plain text. `RET` or a click opens it. `md-wiki-embed-lines` (20) limits its length |
+| `> [!faq]- Title` | A callout of any Obsidian type, with its own title. With `-` it starts folded and with `+` open; `RET` or a click on the title folds it |
 
 A checkbox can hold any character except a digit. `x` and `-` (canceled) count
 as finished and all others as open, so `- [A] option` is an open task.
 `C-c C-c` finishes an open task, whatever its state.
+
+Embedded notes need the [workspace](#local-note-workspace), are read when the
+note is rendered, and do not show embeds of their own. Press `g` to read them
+again. A callout inside a callout shows as a quote with a title.
 
 An `==` right after an ASCII letter or digit is taken for an operator, and `%%`
 right after a digit for a percentage. Typst and PDF exports leave comments out.

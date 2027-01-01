@@ -473,5 +473,66 @@ Shorten note paths to relative ones and give nil for uncreated names."
       (insert "b]]")
       (should (equal (md-wiki-tests--targets (md-store-sync) "a.md") '("b.md"))))))
 
+(ert-deftest md-wiki-embeds-show-notes-and-images ()
+  (md-block-tests--notes nil
+    (md-wiki-tests--write
+     "b.md" (concat "---\nk: v\n---\n# B\n\nIntro [[a|home]].\n\n## Two\n\n"
+                    "Para ^p1\n\n- x\n- y\n\n^l1\n\n### Deep\n\nd\n\n"
+                    "## Three\n\nt\n"))
+    (dolist (image '("files/pic.png" ".trash/old.png"))
+      (make-directory (file-name-directory (expand-file-name image)) t)
+      (let ((coding-system-for-write 'binary))
+        (write-region
+         (base64-decode-string
+          (concat "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+                  "+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
+         nil (expand-file-name image) nil 'silent)))
+    (let ((source (concat "![[b#Two]]\n\n![[b#^p1]]\n\n![[b#^l1]]\n\n![[b]]\n\n"
+                          "![[pic.png|30x20]] ![[files/pic.png]]\n\n"
+                          "![[gone]] ![[old.png]] ![[#A]] `![[b]]`\n")))
+      (md-wiki-tests--write "sub/a.md" source)
+      (with-current-buffer (find-file-noselect (expand-file-name "sub/a.md"))
+        (push (current-buffer) buffers)
+        (let ((md-wiki-embed-lines 6)
+              images)
+          (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
+                    ((symbol-function 'image-supported-file-p)
+                     (lambda (&rest _) t))
+                    ((symbol-function 'image-flush) #'ignore))
+            (md-mode-render))
+          (should (equal (md-mode-source-string) source))
+          (cl-loop for pos = (point-min) then next
+                   while (< pos (point-max))
+                   for next = (next-single-property-change pos 'display nil
+                                                           (point-max))
+                   for display = (get-text-property pos 'display)
+                   when (eq (car-safe display) 'image)
+                   do (push (list (file-name-nondirectory
+                                   (plist-get (cdr display) :file))
+                                  (plist-get (cdr display) :width)
+                                  (plist-get (cdr display) :height))
+                            images)
+                   when (stringp display)
+                   collect (substring-no-properties display) into cards
+                   finally
+                   (should (equal cards
+                                  (list (concat "│  ## Two\n│  \n│  Para\n│  \n"
+                                                "│  - x\n│  - y\n│  …\n"
+                                                "│  ↗  b   ·   Two")
+                                        "│  Para\n│  ↗  b   ·   ^p1"
+                                        "│  - x\n│  - y\n│  ↗  b   ·   ^l1"
+                                        (concat "│  # B\n│  \n│  Intro home.\n"
+                                                "│  \n│  ## Two\n│  \n│  …\n"
+                                                "│  ↗  b")))))
+          (should (equal (nreverse images)
+                         '(("pic.png" 30 20) ("pic.png" nil nil))))
+          ;; What cannot be shown stays a link, and code stays code.
+          (should (string-search "gone old.png A ![[b]]\n"
+                                 (buffer-substring-no-properties
+                                  (point-min) (point-max))))
+          ;; An embed opens like the link it is.
+          (goto-char (point-min))
+          (should (equal (md-render-link-url-at-point) "[[b#Two]]")))))))
+
 (provide 'md-wiki-tests)
 ;;; md-wiki-tests.el ends here

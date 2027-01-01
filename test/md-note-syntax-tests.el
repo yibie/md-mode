@@ -147,5 +147,57 @@ Check that the source can be restored from it."
     (should (equal (buffer-string)
                    "---\na: ==b==\n---\na  [c *d*]{.mark} `==e==` `%%f%%`\n\n"))))
 
+(defun md-note-syntax-tests--shown ()
+  "Return the text of the current buffer as its display properties show it."
+  (cl-loop for pos = (point-min) then next
+           while (< pos (point-max))
+           for next = (min (next-single-property-change pos 'display nil
+                                                        (point-max))
+                           (next-single-property-change pos 'invisible nil
+                                                        (point-max)))
+           for display = (get-text-property pos 'display)
+           unless (get-text-property pos 'invisible)
+           concat (if (stringp display)
+                      (substring-no-properties display)
+                    (buffer-substring-no-properties pos next))))
+
+(ert-deftest md-note-syntax-renders-obsidian-callouts ()
+  (let ((source (concat "> [!note]\n> a\n\n>[!faq]+ Why *so*\n> b\n"
+                        "> > [!example] Inner\n> > c\n\n"
+                        "> [!BUG]- Gone\n> d\n> e\n\n> [!odd-one]\n\nz\n")))
+    (with-temp-buffer
+      (insert source)
+      (md-mode)
+      (md-mode-render)
+      (should (equal (md-note-syntax-tests--shown)
+                     (concat "\n  Note\n  a\n\n\n\n  ▾ Why so\n  b\n"
+                             "  ┃ Inner\n  ┃ c\n\n\n\n  ▸ Gone\n\n\n\n"
+                             "  Odd-One\n\n\nz\n")))
+      (dolist (kind '(NOTE FAQ BUG ODD-ONE))
+        (should (text-property-any (point-min) (point-max)
+                                   'md-render-callout kind)))
+      ;; Unfold the third callout and fold the second.
+      (goto-char (point-min))
+      (search-forward "Gone")
+      (goto-char (match-beginning 0))
+      (md-render--toggle-callout)
+      (should (string-search "  ▾ Gone\n  d\n  e\n"
+                             (md-note-syntax-tests--shown)))
+      (goto-char (point-min))
+      (search-forward "Why")
+      (goto-char (match-beginning 0))
+      (md-render--toggle-callout)
+      (should (string-search "  ▸ Why so\n\n" (md-note-syntax-tests--shown)))
+      (should (equal (md-mode-source-string) source))
+      (md-mode-show-source)
+      (should (equal (buffer-string) source))
+      (font-lock-ensure)
+      (dolist (marker '("[!note]" "[!faq]+" "[!example]" "[!BUG]-"))
+        (goto-char (point-min))
+        (search-forward marker)
+        (should (memq 'md-mode-callout
+                      (ensure-list (get-text-property (match-beginning 0)
+                                                      'face))))))))
+
 (provide 'md-note-syntax-tests)
 ;;; md-note-syntax-tests.el ends here

@@ -123,7 +123,8 @@ Which note a name means follows Obsidian, checked against version 1.16.2:
 Differences: a bar in a table cell need not be escaped, links in inline footnotes
 count, URLs in brackets are not names, links inside nested YAML do not count, and
 a property such as `author: [[Ann]]` is a link even without quotes.
-`![[name]]` counts as a link but is not expanded.
+`![[name]]` counts as a link, and Rendered view
+[shows what it names](../README.md#syntax-shared-with-obsidian).
 Uncreated names do not appear in graphs yet, and the previews of
 `md-block-backlinks-mode` and `md-block-show-backlinks` only find block links.
 Use `C-c b a` in the concept note for wiki links to its entries.
