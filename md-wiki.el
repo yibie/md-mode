@@ -168,13 +168,28 @@ the paragraph or list item of that name."
         (when (re-search-forward
                (concat "\\(?:^\\|[ \t]\\)" (regexp-quote fragment) "[ \t]*$")
                nil t)
-          (goto-char (match-beginning 0))
-          ;; A name on a line of its own follows its block.
-          (skip-chars-backward " \t\n")
-          (let ((end (point)))
-            (buffer-substring
-             (if (re-search-backward "^[ \t]*$" nil t) (pos-bol 2) (point-min))
-             end)))))
+          (let* ((name (match-beginning 0))
+                 (alone (progn (goto-char name) (bolp))))
+            (beginning-of-line)
+            (if (and (not alone)
+                     (looking-at "[ \t]*\\(?:[-+*]\\|[0-9]+[.)]\\)[ \t]"))
+                ;; A list item, with the items below it.
+                (let ((start (point))
+                      (indentation (current-indentation)))
+                  (while (and (zerop (forward-line 1))
+                              (not (eobp))
+                              (not (looking-at-p "[ \t]*$"))
+                              (> (current-indentation) indentation)))
+                  (buffer-substring start (point)))
+              ;; A name on a line of its own follows its block.
+              (goto-char name)
+              (when alone (skip-chars-backward " \t\n"))
+              (let ((end (point)))
+                (buffer-substring
+                 (if (re-search-backward "^[ \t]*$" nil t)
+                     (pos-bol 2)
+                   (point-min))
+                 end)))))))
      (t
       (let* ((title (md-store-link-normalize
                      (string-trim (car (last (split-string fragment "#" t))))))
@@ -229,11 +244,14 @@ Show at most `md-wiki-embed-lines' lines of it."
 It is a value for `md-render-embed-function'.  An image is looked for
 beside the note, then at that path in the workspace, then by its name
 anywhere in the workspace.  A note shows as an excerpt; only notes in
-the workspace can embed notes."
+the workspace can embed notes.
+
+Call this in the buffer of the note while it still visits FILE, because
+the index is brought up to date here, with the drafts of open notes."
   (let* ((root (and (bound-and-true-p md-block-directory)
                     (ignore-errors (md-block--root))))
          (root (and root (file-in-directory-p file root) root))
-         (store 'unknown)
+         (store (and root (ignore-errors (md-store-sync))))
          attachments)
     (lambda (content)
       (pcase-let ((`(,path ,fragment ,label) (md-syntax-wiki-parts content)))
@@ -266,9 +284,7 @@ the workspace can embed notes."
           ;; A note that embeds a part of itself shows the link.
           (when-let* ((root)
                       (name (md-store-link-name content))
-                      (store (if (eq store 'unknown)
-                                 (setq store (ignore-errors (md-store-sync)))
-                               store))
+                      (store)
                       (target (md-store-resolve-name store file name))
                       ((file-name-absolute-p target))
                       (source (md-wiki--note-source target))

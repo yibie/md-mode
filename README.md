@@ -481,8 +481,8 @@ Here is a ready-to-copy configuration with the main commands grouped under
 | `text^[note]` | The note in small type, where it stands |
 | `- [/] text` | A task, shown as written |
 | `![[picture.png]]`, `![[picture.png\|200]]` | The image, 200 pixels wide in the second case. It is looked for beside the note, then at that path in the workspace, then by its name anywhere in the workspace |
-| `![[note]]`, `![[note#Heading]]`, `![[note#^name]]` | An excerpt of the note, the section or the named block, as plain text. `RET` or a click opens it. `md-wiki-embed-lines` (20) limits its length |
-| `> [!faq]- Title` | A callout of any Obsidian type, with its own title. With `-` it starts folded and with `+` open; `RET` or a click on the title folds it |
+| `![[note]]`, `![[note#Heading]]`, `![[note#^name]]` | On a line of its own: an excerpt of the note, the section or the named block, as plain text. `RET` or a click opens it. `md-wiki-embed-lines` (20) limits its length |
+| `> [!faq]- Title` | A callout of any Obsidian type, with its own title. With `-` it starts folded and with `+` open; `RET` or a click on the sign before the title folds it |
 
 A checkbox can hold any character except a digit. `x` and `-` (canceled) count
 as finished and all others as open, so `- [A] option` is an open task.
@@ -490,7 +490,9 @@ as finished and all others as open, so `- [A] option` is an open task.
 
 Embedded notes need the [workspace](#local-note-workspace), are read when the
 note is rendered, and do not show embeds of their own. Press `g` to read them
-again. A callout inside a callout shows as a quote with a title.
+again. An embedded note inside other text, a table or a list shows as a link.
+A callout inside a callout shows as a quote with a title, and rendering again
+folds and unfolds callouts as they are written.
 
 An `==` right after an ASCII letter or digit is taken for an operator, and `%%`
 right after a digit for a percentage. Typst and PDF exports leave comments out.

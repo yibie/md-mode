@@ -114,33 +114,45 @@ as on some terminals, fall back to `md-render-callout'."
   (alist-get (downcase type) md-render--callout-accents
              'font-lock-constant-face nil #'equal))
 
-(defun md-render--toggle-callout ()
-  "Fold or unfold the callout whose title is at point."
-  (interactive)
-  (when-let* ((fold (get-text-property (point) 'md-render-callout-fold))
-              (title (text-property-any (point-min) (point-max)
-                                        'md-render-callout-fold fold))
-              (start (text-property-any (point-min) (point-max)
+(defun md-render--fold-callout (fold hide)
+  "Hide the body of the callout FOLD if HIDE is non-nil, else show it.
+An overlay hides it, so that hidden comments inside stay hidden."
+  (when-let* ((start (text-property-any (point-min) (point-max)
                                         'md-render-callout-body fold))
               (end (next-single-property-change
                     start 'md-render-callout-body nil (point-max)))
+              (title (text-property-any (point-min) (point-max)
+                                        'md-render-callout-fold fold))
               (shown (get-text-property title 'display)))
-    (let ((hide (not (get-text-property start 'invisible))))
-      (with-silent-modifications
-        (put-text-property
-         title (next-single-property-change title 'display) 'display
-         (concat (propertize (if hide "▸" "▾")
-                             'face (get-text-property 0 'face shown))
-                 (substring shown 1)))
-        (put-text-property start end 'invisible hide)))))
+    (remove-overlays start end 'md-render-callout-body fold)
+    (when hide
+      (let ((overlay (make-overlay start end)))
+        (overlay-put overlay 'md-render-callout-body fold)
+        (overlay-put overlay 'invisible t)
+        (overlay-put overlay 'evaporate t)))
+    (with-silent-modifications
+      (put-text-property
+       title (next-single-property-change title 'display) 'display
+       (concat (propertize (if hide "▸" "▾")
+                           'face (get-text-property 0 'face shown))
+               (substring shown 1))))))
+
+(defun md-render--toggle-callout ()
+  "Fold or unfold the callout whose title is at point."
+  (interactive)
+  (when-let* ((fold (get-text-property (point) 'md-render-callout-fold)))
+    (md-render--fold-callout
+     fold
+     (not (seq-some (lambda (overlay)
+                      (eq (overlay-get overlay 'md-render-callout-body) fold))
+                    (overlays-in (point-min) (point-max)))))))
 
 (defun md-render--callout-title (fold face)
   "Show the callout marker just matched as a title in FACE.
 Match `md-render--callout-regexp' first.  The type is the title unless
-the marker has one.  A non-nil FOLD marks a callout that can be folded,
-and it is shown after a sign for that.  Return the sign, or nil."
+the marker has one.  A non-nil FOLD marks a callout that can be folded:
+show a sign for that first, which folds it.  Return the sign, or nil."
   (let* ((start (match-beginning 1))
-         (end (match-end 0))
          (sign (and fold (if (equal (match-string 3) "-") "▸" "▾")))
          (given (< (match-beginning 4) (match-end 4)))
          (shown (concat (and sign (concat sign " "))
@@ -148,10 +160,11 @@ and it is shown after a sign for that.  Return the sign, or nil."
                           (capitalize (match-string-no-properties 2))))))
     (put-text-property start (match-end 1) 'display
                        (propertize shown 'face face))
-    (add-face-text-property (match-beginning 4) end face)
+    (add-face-text-property (match-beginning 4) (match-end 0) face)
     (when fold
+      ;; Not on the title itself, which may hold links.
       (add-text-properties
-       start end
+       start (match-end 1)
        `(md-render-callout-fold ,fold
                                 keymap ,(md-render--action-map
                                          #'md-render--toggle-callout)
@@ -204,8 +217,9 @@ below; they are decoration without Markdown source."
                          wrap-prefix ,prefix
                          rear-nonsticky (md-render-callout md-render-frozen)))
     (when (and fold (< body (1- end)))
-      (add-text-properties body (1- end)
-                           `(md-render-callout-body ,fold invisible ,folded)))
+      (put-text-property body (1- end) 'md-render-callout-body fold)
+      (when folded
+        (md-render--fold-callout fold t)))
     (save-excursion
       (goto-char start)
       (while (< (point) end)

@@ -283,7 +283,8 @@ unresolvable images stay literal."
 (defun md-render--style-embeds (avoid-ranges render-images)
   "Show what the wiki embeds outside AVOID-RANGES stand for.
 Ask `md-render-embed-function'.  Show images if RENDER-IMAGES is
-non-nil.  Leave other embeds to be rendered as wiki links."
+non-nil, and text only for an embed on a line of its own, since it may
+have several lines.  Leave other embeds to be rendered as wiki links."
   (when (and md-render-wiki-links md-render-embed-function)
     (md-render--rewrite-matches
      (concat "!" md-syntax-wiki-regexp) 0 avoid-ranges
@@ -292,6 +293,11 @@ non-nil.  Leave other embeds to be rendered as wiki links."
               (end (match-end 0))
               (content (match-string-no-properties 1))
               (url (concat "[[" content "]]"))
+              (alone (and (looking-at-p "[ \t]*$")
+                          (save-excursion
+                            (goto-char start)
+                            (skip-chars-backward " \t")
+                            (bolp))))
               (shown (unless (get-text-property start 'md-render-frozen)
                        (save-match-data
                          (funcall md-render-embed-function content))))
@@ -301,17 +307,21 @@ non-nil.  Leave other embeds to be rendered as wiki links."
                        (guard render-images)
                        (guard (md-render--displayable-image-p file)))
                   (md-render--file-image file width height))
-                 (`(text ,string) string))))
-         (when display
+                 ((and `(text ,string) (guard alone)) string))))
+         ;; An image that cannot be shown is a link with its name: the
+         ;; label of the link would be the size of the image.
+         (when (or display (eq (car-safe shown) 'image))
            (let ((new-end (md-render--replace-markup
                            start end
                            (car (md-syntax-wiki-parts content)))))
+             (unless display
+               (add-face-text-property start new-end 'md-render-link))
              (add-text-properties
               start new-end
-              `(display ,display
-                        keymap ,(md-render--link-map url)
-                        mouse-face highlight
-                        md-render-url ,url))
+              `(,@(and display (list 'display display))
+                keymap ,(md-render--link-map url)
+                mouse-face highlight
+                md-render-url ,url))
              new-end)))))))
 
 (defun md-render--style-image-paths (avoid-ranges)

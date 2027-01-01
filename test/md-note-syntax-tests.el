@@ -153,10 +153,10 @@ Check that the source can be restored from it."
            while (< pos (point-max))
            for next = (min (next-single-property-change pos 'display nil
                                                         (point-max))
-                           (next-single-property-change pos 'invisible nil
-                                                        (point-max)))
+                           (next-single-char-property-change
+                            pos 'invisible nil (point-max)))
            for display = (get-text-property pos 'display)
-           unless (get-text-property pos 'invisible)
+           unless (get-char-property pos 'invisible)
            concat (if (stringp display)
                       (substring-no-properties display)
                     (buffer-substring-no-properties pos next))))
@@ -179,15 +179,17 @@ Check that the source can be restored from it."
       ;; Unfold the third callout and fold the second.
       (goto-char (point-min))
       (search-forward "Gone")
-      (goto-char (match-beginning 0))
+      (goto-char (1- (match-beginning 0)))
       (md-render--toggle-callout)
       (should (string-search "  ▾ Gone\n  d\n  e\n"
                              (md-note-syntax-tests--shown)))
       (goto-char (point-min))
       (search-forward "Why")
-      (goto-char (match-beginning 0))
+      (goto-char (1- (match-beginning 0)))
       (md-render--toggle-callout)
       (should (string-search "  ▸ Why so\n\n" (md-note-syntax-tests--shown)))
+      (md-render--toggle-callout)
+      (should (string-search "  ▾ Why so\n  b\n" (md-note-syntax-tests--shown)))
       (should (equal (md-mode-source-string) source))
       (md-mode-show-source)
       (should (equal (buffer-string) source))
@@ -198,6 +200,26 @@ Check that the source can be restored from it."
         (should (memq 'md-mode-callout
                       (ensure-list (get-text-property (match-beginning 0)
                                                       'face))))))))
+
+(ert-deftest md-note-syntax-callout-folds-keep-comments-and-links ()
+  (with-temp-buffer
+    (insert "> [!faq]+ See [[x]]\n> a %%hidden%% b\n")
+    (md-mode)
+    (md-mode-render)
+    (goto-char (point-min))
+    (search-forward "See x")
+    ;; The title's link still opens; the sign before it folds.
+    (should (equal (md-render-link-url-at-point (1- (point))) "[[x]]"))
+    (goto-char (text-property-not-all (point-min) (point-max)
+                                      'md-render-callout-fold nil))
+    (dotimes (_ 2)
+      (should (equal (md-note-syntax-tests--shown)
+                     "\n  ▾ See x\n  a  b\n\n"))
+      (md-render--toggle-callout)
+      (should (equal (md-note-syntax-tests--shown) "\n  ▸ See x\n\n"))
+      (md-render--toggle-callout))
+    (md-mode-show-source)
+    (should-not (overlays-in (point-min) (point-max)))))
 
 (provide 'md-note-syntax-tests)
 ;;; md-note-syntax-tests.el ends here

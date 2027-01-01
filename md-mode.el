@@ -2859,6 +2859,14 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
                     (widen)
                     (buffer-substring-no-properties (point-min) (point-max))))
           (origin buffer-file-name)
+          ;; Made while the buffer still visits its file.
+          (embed (and buffer-file-name
+                      (save-excursion
+                        (save-restriction
+                          (widen)
+                          (goto-char (point-min))
+                          (search-forward "![[" nil t)))
+                      (md-wiki-embedder buffer-file-name)))
           views
           (buffer-undo-list t)
           (inhibit-read-only t)
@@ -2889,9 +2897,7 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
                        (string-search "md-view" source))
               (setq views (md-view-prepare-render origin)))
             (let ((md-render-wiki-links (or origin t))
-                  (md-render-embed-function
-                   (and origin (string-search "![[" source)
-                        (md-wiki-embedder origin))))
+                  (md-render-embed-function embed))
               (md-render-replace-markup :force t :defer-tables t))
             (md-mode--attach-table-widgets))))
       (md-mode--keep-source source)
