@@ -103,6 +103,10 @@
 
 ### Changed
 
+- Notes in files or directories whose names start with a dot, such as `.trash`
+  and `.obsidian`, are no longer part of the workspace, as in Obsidian.
+- A symbolic link to a note is left out of the workspace. It used to stop the
+  whole index with an error.
 - Headings are smaller by default: level 1 is 1.5 times the text size instead of
   2, level 2 is 1.3 and level 3 is 1.2. Set `md-mode-heading-scaling-values` to
   `(2.0 1.7 1.4 1.1 1.0 1.0)` for the old sizes.

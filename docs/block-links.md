@@ -22,9 +22,10 @@ Create a scratch directory and two notes, without touching your note collection:
 (find-file (expand-file-name "a.md" md-block-directory))
 ```
 
-Only regular `.md` notes inside this root participate. Directory symlinks are
-not traversed; symbolic note files cause an incomplete-search error. Ordinary
-Emacs lock symlinks for matching open notes are ignored, never followed. Moves
+Only regular `.md` notes inside this root participate. As in Obsidian, files
+and directories whose names start with a dot, such as `.trash` and `.obsidian`,
+are left out. Symbolic links to notes or directories are left out too and never
+followed. Moves
 also reject hard links, indirect buffers, custom file-writing handlers,
 narrowing, and rendered/read-only buffers. No directory is inferred from the
 current note. Setting `md-block-directory` to nil disables these commands.
@@ -98,9 +99,7 @@ paragraph of `a.md`, and approve adding an ID. Return to `a.md` and press
 Enabling the mode or pressing `C-c b g` starts a local batch Emacs to scan
 the configured directory for the IDs in this buffer. Open notes contribute
 their current source, including unsaved drafts, via a private process pipe.
-No note text goes into the command line or a temporary index. The visual scan
-ignores ordinary Emacs lock symlinks for those open notes, not arbitrary
-symbolic notes. With no IDs, there is nothing to scan.
+No note text goes into the command line or a temporary index. With no IDs, there is nothing to scan.
 
 Saves in this Emacs instance are batched. When the target IDs are unchanged
 and the previous query is complete, only saved notes are queried again.

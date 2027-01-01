@@ -87,7 +87,7 @@
   "Return relative paths paired with canonical files, including new drafts."
   (let* ((root (md-block--root))
          (live (md-block--live-notes))
-         (files (delete-dups (append (md-block--files live) (mapcar #'car live)))))
+         (files (delete-dups (append (md-block--files) (mapcar #'car live)))))
     (cl-loop for file in (sort files #'string<)
              collect (cons (file-relative-name file root) file))))
 
