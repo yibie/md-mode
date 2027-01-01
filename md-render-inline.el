@@ -32,6 +32,7 @@
 
 (require 'cl-lib)
 (require 'md-render-core)
+(require 'md-link)
 (require 'md-syntax)
 (require 'rx)
 
@@ -53,9 +54,10 @@ the new text and markers at END stay after it."
       (put-text-property start (point) 'md-render-source source))
     (point)))
 
-(defun md-render--rewrite-matches (regexp group avoid-ranges function)
-  "Rewrite every unprotected match of REGEXP in the buffer.
-GROUP is the regexp group that spans the markup.  Matches wholly inside
+(defun md-render--rewrite-matches (matcher group avoid-ranges function)
+  "Rewrite every unprotected match of MATCHER in the buffer.
+MATCHER is a regexp or a search function that takes a limit.
+GROUP is the match group that spans the markup.  Matches wholly inside
 AVOID-RANGES are skipped.  FUNCTION is called with point after the match
 and the match data set.  It returns the next position after a rewrite,
 a (resume . POSITION) cons to resume without rewriting, or nil to skip
@@ -63,7 +65,9 @@ past the markup.  Return non-nil when FUNCTION rewrote anything."
   (let ((case-fold-search nil)
         (changed nil))
     (goto-char (point-min))
-    (while (re-search-forward regexp nil t)
+    (while (if (stringp matcher)
+               (re-search-forward matcher nil t)
+             (funcall matcher nil))
       (let* ((start (match-beginning group))
              (end (match-end group))
              (range (md-render-in-avoid-range-p start end avoid-ranges)))
@@ -200,7 +204,7 @@ one layer per round."
 (defun md-render--style-atx-headings (avoid-ranges)
   "Render `#' headings outside AVOID-RANGES."
   (md-render--rewrite-matches
-   "^[ \t]*\\(#+\\)[ \t]+\\([^\n]+\\)\n" 0 avoid-ranges
+   "^[ \t]*\\(#+\\)[ \t]+\\([^\n]+\\)\\(?:\n\\|\\'\\)" 0 avoid-ranges
    (lambda ()
      (let* ((line-start (match-beginning 0))
             (hashes (match-beginning 1))
@@ -209,12 +213,16 @@ one layer per round."
             (level (min 6 (- (match-end 1) hashes)))
             (source (unless (get-text-property hashes 'md-render-source)
                       (md-render-reconstruct line-start title-end)))
+            (slug (when (<= (- (match-end 1) hashes) 6)
+                    (md-link-heading-slug
+                     (md-render-reconstruct title-start title-end))))
             (end (- title-end (- title-start line-start))))
        (delete-region line-start title-start)
        (md-render--mark-heading line-start end level)
+       (when slug (put-text-property line-start end 'md-link-heading slug))
        (when source
          (put-text-property line-start end 'md-render-source source))
-       (1+ end)))))
+       (min (1+ end) (point-max))))))
 
 (defun md-render--style-headings (avoid-ranges)
   "Render Setext and then ATX headings outside AVOID-RANGES."
@@ -244,32 +252,20 @@ one layer per round."
 
 ;;;; Links
 
-(cl-defun md-render--link-markup-regexp (&key as-image?)
-  "Return the regexp for Markdown link markup.
-Group 1 is the label.  The destination is either an angle-bracketed
-path in group 2, which may contain spaces and parentheses, or a bare
-destination in group 3.  When AS-IMAGE? is non-nil, match image markup
-with a leading `!', whose label may be empty."
-  (concat (if as-image? "!\\[\\([^]]*\\)\\]" "\\[\\([^]]+\\)\\]")
-          "(\\(?:<\\([^<>\n]*\\)>\\|\\([^)]+\\)\\))"))
-
-(defun md-render--link-markup-url ()
-  "Return the destination of the last link markup match."
-  (substring-no-properties (or (match-string 2) (match-string 3))))
-
 (defun md-render--style-links (avoid-ranges)
   "Render links outside AVOID-RANGES."
   (md-render--rewrite-matches
-   (md-render--link-markup-regexp) 0 avoid-ranges
+   #'md-link-search-loosely 0 avoid-ranges
    (lambda ()
      (let ((start (match-beginning 0)))
        ;; Replacing an inline code span can collapse its old range
        ;; markers.  Its literal contents must not become link targets.
-       (unless (or (eq (char-before start) ?!)
+       (unless (or (< (match-beginning 1) (match-end 1))
+                   (= (match-beginning 2) (match-end 2))
                    (get-text-property start 'md-render-frozen))
-         (let* ((url (md-render--link-markup-url))
+         (let* ((url (md-link-match-target))
                 (end (md-render--replace-markup
-                      start (match-end 0) (match-string 1))))
+                      start (match-end 0) (match-string 2))))
            (add-face-text-property start end 'md-render-link)
            (add-text-properties
             start end
@@ -332,80 +328,7 @@ Their URL is the original markup.  An uncreated name looks different."
   (md-render--open-link (or (md-render-link-url-at-point)
                             (user-error "No rendered link at point"))))
 
-;;;; Opening links
-
-(defun md-render--parse-local-link (url)
-  "Return (FILE . LINE) when URL names an existing local file, else nil.
-LINE is nil when URL carries no line suffix."
-  (let* ((line-suffix "\\(?:#L\\([0-9]+\\)\\|:\\([0-9]+\\)\\)?\\'")
-         (parsed
-          (save-match-data
-            (cond
-             ((string-match (concat "\\`file://\\(.+?\\)" line-suffix) url)
-              (list (match-string 1 url) (match-string 2 url)
-                    (match-string 3 url)))
-             ((string-match (concat "\\`file:\\([^/].*?\\)" line-suffix) url)
-              (list (match-string 1 url) (match-string 2 url)
-                    (match-string 3 url)))
-             ((string-match
-               "\\`\\(\\(?:/?[A-Za-z]:/\\)?[^:#]+\\)#L\\([0-9]+\\)\\'" url)
-              (list (match-string 1 url) (match-string 2 url) nil))
-             ((string-match
-               "\\`\\(\\(?:/?[A-Za-z]:/\\)?[^:#]+\\):\\([0-9]+\\)\\'" url)
-              (list (match-string 1 url) nil (match-string 2 url)))
-             ((not (string-empty-p url))
-              (list url nil nil))))))
-    (pcase parsed
-      (`(,path ,hash-line ,colon-line)
-       (let ((file (expand-file-name path))
-             (line (or hash-line colon-line)))
-         (when (file-exists-p file)
-           (cons file (and line (string-to-number line)))))))))
-
-(defun md-render--binary-file-p (file)
-  "Return non-nil when the start of FILE contains a NUL byte."
-  (and (file-readable-p file)
-       (with-temp-buffer
-         (set-buffer-multibyte nil)
-         (insert-file-contents-literally file nil 0 4096)
-         (goto-char (point-min))
-         (search-forward "\0" nil t))))
-
-(defun md-render--open-externally (file)
-  "Offer to open FILE with the system's default application."
-  (when (y-or-n-p (format "Open %s externally? "
-                          (file-name-nondirectory file)))
-    (if (fboundp 'shell-command-do-open)
-        (shell-command-do-open (list file))
-      (browse-url-of-file file))))
-
-(defun md-render--open-local-link (url)
-  "Visit URL when it names a local file and return non-nil.
-Binary files are offered to an external application; text files are
-visited, at the linked line when URL names one."
-  (pcase (md-render--parse-local-link url)
-    (`(,file . ,line)
-     (if (md-render--binary-file-p file)
-         (md-render--open-externally file)
-       (find-file file)
-       (when line
-         (goto-char (point-min))
-         (forward-line (1- line))))
-     t)))
-
-(declare-function md-block-open-link "md-block" (target))
-(declare-function md-store-wiki-status "md-store" (content &optional file))
-(declare-function md-wiki-open "md-wiki" (content))
-
-(defun md-render--open-link (url)
-  "Open URL inside Emacs when it is local, else with `browse-url'."
-  (cond
-   ((string-prefix-p "md-block:" url t)
-    (require 'md-block)
-    (md-block-open-link url))
-   ((and (string-prefix-p "[[" url) (string-suffix-p "]]" url))
-    (md-wiki-open (substring url 2 -2)))
-   ((not (md-render--open-local-link url)) (browse-url url))))
+(defalias 'md-render--open-link #'md-link-open)
 
 (provide 'md-render-inline)
 ;;; md-render-inline.el ends here

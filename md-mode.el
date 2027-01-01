@@ -34,8 +34,8 @@
 
 (require 'md-block-ids)
 (require 'md-property-inline)
+(require 'md-link)
 (require 'md-render)
-(require 'browse-url)
 (require 'cl-lib)
 (require 'face-remap)
 (require 'fringe)
@@ -418,10 +418,6 @@ independent editing mode."
 (defconst md-mode--todo-item-regexp
   "^[ \t]*\\(?:[-+*]\\|[0-9]+[.)]\\)[ \t]+\\[\\([ xX]\\)\\]"
   "Regexp matching a Markdown task item.")
-
-(defconst md-mode--link-regexp
-  "\\(!?\\)\\[\\([^]\n]*\\)\\](\\(?:<\\([^>\n]+\\)>\\|\\([^) \n]+\\)\\))"
-  "Regexp matching an inline Markdown link or image.")
 
 (defconst md-mode--callout-types
   '("NOTE" "TIP" "IMPORTANT" "WARNING" "CAUTION")
@@ -1449,17 +1445,17 @@ place, unless WHOLE is non-nil."
     (save-excursion
       (beginning-of-line)
       (while (and (not found)
-                  (re-search-forward
-                   md-mode--link-regexp (line-end-position) t))
+                  (md-link-search (line-end-position)))
         (when (<= (match-beginning 0) position (match-end 0))
-          (let* ((image (equal (match-string 1) "!"))
-                 (target (or (match-string-no-properties 3)
-                             (match-string-no-properties 4)))
+          (let* ((image (< (match-beginning 1) (match-end 1)))
+                 (target (md-link-match-target))
+                 (scheme (md-link-scheme target))
                  (type
                   (cond
                    (image 'image)
-                   ((string-prefix-p "mailto:" target) 'email)
-                   ((string-match-p "\\`https?://" target) 'web)
+                   ((md-link-type-options scheme) scheme)
+                   ((equal scheme "mailto") 'email)
+                   ((member scheme '("http" "https" "ftp")) 'web)
                    (t 'file))))
             (setq found
                   (list :begin (match-beginning 0)
@@ -1473,47 +1469,59 @@ place, unless WHOLE is non-nil."
 (defun md-mode-insert-link (type target &optional label)
   "Insert a Markdown TYPE link to TARGET with optional LABEL.
 
-TYPE is one of `web', `file', `email', or `image'.  An active
-region is used as the label.  Replace the link at point when one
-is present."
+TYPE is `web', `file', `email', `image' or a registered scheme name.
+For a registered scheme, TARGET is the payload without the scheme.
+An active region is used as the label of a new link.  Replace the
+existing link when point is on one."
   (interactive
    (let* ((existing (md-mode-link-at-point))
           (type (or (plist-get existing :type)
-                    (intern
-                     (completing-read
-                      "Link type: " '("web" "file" "email")
-                      nil t nil nil "web"))))
+                    (completing-read
+                     "Link type: "
+                     (append '("web" "file" "email" "image")
+                             (md-link-type-schemes))
+                     nil t nil nil "web")))
+          (options (md-link-type-options type))
+          (prompt (or (plist-get options :prompt) "Target: "))
+          (old (plist-get existing :target))
+          (type (if (and (stringp type) (not options)) (intern type) type))
           (target
-           (if existing
-               (read-string "Target: "
-                            (plist-get existing :target))
-             (pcase type
-               ('file
-                (file-relative-name
-                 (read-file-name "File: " nil nil t)
-                 default-directory))
-               ('email (read-string "Email: "))
-               (_ (read-string "URL: ")))))
+           (cond
+            (existing
+             (read-string prompt (if options
+                                     (substring old (1+ (length type)))
+                                   old)))
+            ((plist-get options :read)
+             (funcall (plist-get options :read)))
+            (options (read-string prompt))
+            ((eq type 'file)
+             (file-relative-name (read-file-name "File: " nil nil t)
+                                 default-directory))
+            ((eq type 'email) (read-string "Email: "))
+            ((eq type 'image) (read-string "Image URL or file: "))
+            (t (read-string "URL: "))))
           (default
            (or (plist-get existing :label)
                (pcase type
-                 ((or 'file 'image)
-                  (file-name-nondirectory target))
+                 ((or 'file 'image) (file-name-nondirectory target))
                  ('email (string-remove-prefix "mailto:" target))
                  (_ target))))
           (label
-           (unless (use-region-p)
+           (unless (and (not existing) (use-region-p))
              (read-string "Label: " nil nil default))))
      (list type target label)))
   (md-mode--ensure-mode)
   (let* ((existing (md-mode-link-at-point))
-         (region (unless existing (md-mode--take-region)))
+         (scheme (and (stringp type) (md-link-type-options type)
+                      (downcase type)))
          (destination
-          (pcase type
-            ('email (concat "mailto:"
-                            (string-remove-prefix "mailto:" target)))
-            ((or 'web 'file 'image) target)
-            (_ (user-error "Unknown link type: %s" type))))
+          (cond
+           (scheme (concat scheme ":" target))
+           ((eq type 'email)
+            (concat "mailto:" (string-remove-prefix "mailto:" target)))
+           ((memq type '(web file image)) target)
+           (t (user-error "Unknown link type: %s" type))))
+         (region (unless existing (md-mode--take-region)))
          (text (or region label
                    (if (memq type '(file image))
                        (file-name-nondirectory target)
@@ -1565,17 +1573,13 @@ Work in source and in the rendered view."
   "Open the Markdown or wiki link at point."
   (interactive)
   (md-mode--ensure-mode)
-  (if-let* ((link (md-mode-link-at-point))
-            (target (plist-get link :target)))
-      (cond
-       ((string-prefix-p "md-block:" target t)
-        (require 'md-block)
-        (md-block-open-link target))
-       ((string-match-p "\\`[[:alpha:]][[:alnum:]+.-]*:" target)
-        (browse-url target))
-       (t (find-file (expand-file-name target default-directory))))
-    (md-wiki-open (or (md-mode-wiki-link-at-point)
-                      (user-error "No Markdown link at point")))))
+  (if md-mode--rendered-p
+      (md-render-open-link-at-point)
+    (if-let* ((target (plist-get (md-mode-link-at-point) :target)))
+        (md-link-open target)
+      (if-let* ((wiki (md-mode-wiki-link-at-point)))
+          (md-link-open (concat "[[" wiki "]]"))
+        (user-error "No Markdown link at point")))))
 
 ;;;###autoload
 (defun md-mode-insert-blockquote ()
@@ -2003,7 +2007,7 @@ Ignore _OLD-LENGTH, the length of the replaced text."
     ("\\(?:^\\|[^[:alnum:]_]\\)\\(_\\)\\([^_\n]+\\)\\(_\\)"
      (1 'md-mode-markup) (2 'md-render-italic)
      (3 'md-mode-markup))
-    (,md-mode--link-regexp
+    (md-link-search
      (2 (list 'face 'md-render-link
               'keymap md-mode--link-map
               'mouse-face 'highlight))
@@ -2908,6 +2912,7 @@ Reset the pending state on every save, including retries after a failure."
 (define-derived-mode md-mode text-mode "MD"
   "Major mode for editing and rendering Markdown source."
   (setq-local md-mode--rendered-p nil)
+  (setq-local md-link-prepare-source-function #'md-mode-show-source)
   (setq-local font-lock-defaults
               '(md-mode--font-lock-keywords nil nil nil
                 (font-lock-fontify-region-function . md-mode--fontify-region)
