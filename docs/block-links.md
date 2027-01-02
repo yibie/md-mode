@@ -1,7 +1,7 @@
 # Experimental source block links and moves
 
 This feature is opt-in. It only searches an explicitly configured local
-`md-block-directory`. Try it with disposable notes first. It does not enable
+`md-notes-directory`. Try it with disposable notes first. It does not enable
 an editable rendering, scan other directories, maintain a disk index, or change
 heading/list levels.
 
@@ -12,14 +12,14 @@ Create a scratch directory and two notes, without touching your note collection:
 ```elisp
 (require 'md-mode)
 (require 'md-block-move)
-(setq md-block-directory (file-truename (make-temp-file "md-block-demo-" t)))
+(setq md-notes-directory (file-truename (make-temp-file "md-block-demo-" t)))
 (setq md-block-recovery-directory
-      (expand-file-name ".recovery" md-block-directory))
+      (expand-file-name ".recovery" md-notes-directory))
 (write-region "# Alpha\n\nFirst paragraph.\n" nil
-              (expand-file-name "a.md" md-block-directory))
+              (expand-file-name "a.md" md-notes-directory))
 (write-region "# Beta\n\nSecond paragraph.\n" nil
-              (expand-file-name "b.md" md-block-directory))
-(find-file (expand-file-name "a.md" md-block-directory))
+              (expand-file-name "b.md" md-notes-directory))
+(find-file (expand-file-name "a.md" md-notes-directory))
 ```
 
 Only regular `.md` notes inside this root participate. As in Obsidian, files
@@ -28,28 +28,30 @@ are left out. Symbolic links to notes or directories are left out too and never
 followed. Moves
 also reject hard links, indirect buffers, custom file-writing handlers,
 narrowing, and rendered/read-only buffers. No directory is inferred from the
-current note. Setting `md-block-directory` to nil disables these commands.
+current note. Setting `md-notes-directory` to nil disables these commands.
 
 ## Keyboard workflow
 
-The `md-mode` prefix is `C-c b`:
+Choose these in `embark-act`, with `md-embark-mode` on, or by name in
+`M-x md-act`. None has a key of its own.
 
-- `m`: `md-block-mark`, select the entire source block at point.
-- `x`: `md-block-move-to`, choose a destination block, then **before** or **after**.
-- `i`: `md-block-add-id`, explicitly consent to an identity comment.
-- `l`: `md-block-insert-link`, choose a target; ask before marking an unmarked target.
-- `E`: `md-block-insert-embed`, insert a standalone embedded reference.
-- `s` / `S`: [edit the embedded source or undo its last edit](workspace.md#edit-an-embedded-block).
-- `j`: `md-block-jump`, choose a note, heading path and first line.
-- `b`: `md-block-show-backlinks`, choose an identified block and an exact backlink.
-- `B`: `md-block-backlinks-mode`, toggle visual backlinks in this buffer.
-- `e`: `md-block-toggle-backlinks`, expand or collapse the count on this line.
-- `o`: `md-block-visit-backlink`, visit a reference to the block on this line.
-- `g`: `md-block-refresh-backlinks`, refresh the whole backlink snapshot.
-- `w`: `md-block-copy`, copy a block and descendants **without their identities**.
-- `u`: `md-block-undo-move`, undo the most recent completed two-note move.
-- `r`: `md-block-recover`, inspect and recover a pending interrupted move.
-- `v`: `md-block-toggle-ids`, toggle identity comments and source link addresses.
+- **Select**: `md-block-mark`, select the entire source block at point.
+- **Move**: `md-block-move-to`, choose a destination block, then **before** or **after**.
+- **Copy link to this block**: `md-block-copy-link` (`l` in `embark-act`), give the block at point an ID if it has none and copy a link to it. Yank the link in any note.
+- **Insert link to a block**: `md-block-insert-link`, choose a target; a target with no ID gets one.
+- **Add block ID**: `md-block-add-id`, give the block at point an ID without copying a link.
+- **Insert embedded block**: `md-block-insert-embed`, insert a standalone embedded reference.
+- **Edit original** / **Undo the last edit**: [edit the embedded source or undo its last edit](workspace.md#edit-an-embedded-block).
+- **Jump to block**: `md-block-jump`, choose a note, heading path and first line.
+- **List backlinks**: `md-block-show-backlinks`, choose an identified block and an exact backlink.
+- **Toggle visual backlinks**: `md-block-backlinks-mode`, toggle visual backlinks in this buffer.
+- **Expand or collapse**: `md-block-toggle-backlinks`, expand or collapse the count on this line.
+- **Visit a reference**: `md-block-visit-backlink`, visit a reference to the block on this line.
+- **Backlinks: Refresh**: `md-block-refresh-backlinks`, refresh the whole backlink snapshot.
+- **Copy without IDs**: `md-block-copy`, copy a block and descendants **without their identities**.
+- **Undo cross-note move**: `md-block-undo-move`, undo the most recent completed two-note move.
+- **Recover a block**: `md-block-recover`, inspect and recover a pending interrupted move.
+- **Toggle block IDs**: `md-block-toggle-ids`, toggle identity comments and source link addresses.
 
 Use source view for edits (`C-c C-v` toggles views). A heading's selection includes its
 subtree. A list item's selection includes recognized continuation lines and
@@ -79,24 +81,24 @@ existing block bodies and identity comments are not rewritten.
 
 ## Visual backlinks
 
-In the isolated trial, add a link in `b.md` with `C-c b l`, choose the first
+In the isolated trial, add a link in `b.md` with `M-x md-block-insert-link`, choose the first
 paragraph of `a.md`, and approve adding an ID. Return to `a.md` and press
-`C-c b B` (uppercase B). When the scan finishes, the paragraph should show
+**Toggle visual backlinks** in `embark-act`. When the scan finishes, the paragraph should show
 `↩ 1`. Displaying backlinks never assigns IDs or saves either note.
 
-- Click the count or press `C-c b e` on the block's **first line**. Each row
+- Click the count or press **Expand or collapse** in `embark-act` on the block's **first line**. Each row
   shows a relative filename, source line number and short excerpt. Click a
-  row to visit the link in source view. With `C-c b o`, a single hit opens
+  row to visit the link in source view. With **Visit a reference** in `embark-act`, a single hit opens
   directly; otherwise choose from all hits, including those not previewed.
 - Each active link counts, even two on the same line. Images, code and
   comments do not count. Blocks without hits have no label. One preview can
   be open at a time; `md-backlinks-preview-limit` defaults to 5 rows.
 - Counts and excerpts are overlays, not Markdown. They are absent from
   copies, undo history, saves and exports. They work in both views, whether
-  IDs are visible or hidden. Press `C-c b B` again to remove the overlays,
+  IDs are visible or hidden. Press **Toggle visual backlinks** in `embark-act` again to remove the overlays,
   cancel pending work and discard the in-memory snapshot.
 
-Enabling the mode or pressing `C-c b g` starts a local batch Emacs to scan
+Enabling the mode or pressing **Backlinks: Refresh** in `embark-act` starts a local batch Emacs to scan
 the configured directory for the IDs in this buffer. Open notes contribute
 their current source, including unsaved drafts, via a private process pipe.
 No note text goes into the command line or a temporary index. With no IDs, there is nothing to scan.
@@ -105,18 +107,18 @@ Saves in this Emacs instance are batched. When the target IDs are unchanged
 and the previous query is complete, only saved notes are queried again.
 Typing, scrolling, expanding and switching views do not scan the directory.
 The snapshot can be stale after unsaved edits, external changes, renames or
-deletions. Use `C-c b g` to rescan. If a referring note changed, a jump
+deletions. Use **Backlinks: Refresh** in `embark-act` to rescan. If a referring note changed, a jump
 refuses the old position instead of guessing. Widen a narrowed referring
 note before jumping.
 
 The mode line shows `↩…` during a query and `↩!` if it failed. Incomplete
 reads, ambiguous block syntax or duplicate target IDs clear the counts;
-check the message, fix the cause and refresh. The separate `C-c b b` command
+check the message, fix the cause and refresh. The separate **List backlinks** in `embark-act` command
 still performs an exact lookup without using the visual snapshot.
 
 ## Embedded blocks
 
-Use `C-c b E` in an empty paragraph separated from surrounding prose by
+Use **Insert embedded block** in `embark-act` in an empty paragraph separated from surrounding prose by
 blank lines. Choose a block as for an ordinary link. Approve a new identity
 only if needed. Neither file is saved automatically. The host stores:
 
@@ -126,17 +128,42 @@ only if needed. Neither file is saved automatically. The host stores:
 
 This is one backlink. The label is not an address. Removing just the marker
 turns it into an ordinary link. Code examples and inline links do not
-expand. With `C-c b B` enabled, switch to the rendered view (`C-c C-v`) to
+expand. With **Toggle visual backlinks** in `embark-act` enabled, switch to the rendered view (`C-c C-v`) to
 see a read-only excerpt with its source note and heading. Click it or press
 RET to visit the original. On narrow screens set `md-render-wrap-lines` to
 non-nil for wrapping instead of horizontal scrolling.
 
 The local query reads unsaved drafts, updates after saves and uses the same
-manual refresh (`C-c b g`) as backlink counts. A missing or duplicate ID
-shows an error instead of another block. An excerpt is plain text (up to
-12 lines or 2,400 characters, with an ellipsis for more). It does not
-recursively expand other references or fetch embedded media. Its body is
-never added to the host's source, clipboard, save or auto-save.
+manual refresh (**Backlinks: Refresh** in `embark-act`) as backlink counts. A missing or duplicate ID
+shows an error instead of another block. An excerpt is rendered as the block
+shows in its own note: a heading or a list item comes with everything below
+it, with bullets, emphasis, links, tables, code and local pictures. It shows
+up to 40 lines, with an ellipsis for more, because Emacs cannot scroll inside
+one embed taller than the window. It does not expand the embeds or cards
+inside it and fetches nothing. Its body is never added to the host's source,
+clipboard, save or auto-save.
+
+To turn a block link you already have into an embed, put point on its line
+and choose **Turn into an embed** in `embark-act`; choose **Turn
+into a link** there for a plain link again. These have no keys of their
+own. The link must be a paragraph of its own or the whole text of a list
+item; in a list the embed sits under the item's bullet, and the item may
+have items below it.
+
+![Standalone embedded list and heading section with a table and code block in Rendered view](images/embedded-block.png)
+
+*Embedded blocks in Rendered view, showing a nested list with children and a heading section with a table and code block.*
+
+![Embedded block shown inside a list item and as a standalone paragraph in Rendered view](images/embedded-block-list.png)
+
+*An embedded block nested inside a list item (top) and as a standalone paragraph (bottom).*
+
+To reuse a block as a starting point, choose **Copy what is below the
+block** on such a link. The
+items below the linked block, or the text below a linked heading, are copied
+to below the link, indented under it in a list. The copy is separate text:
+it has no block IDs, and later changes on either side stay there. The link
+remains, and an embed becomes a plain link so the text does not show twice.
 
 ## Persistent syntax
 
@@ -154,8 +181,35 @@ For closed ATX headings, the comment goes **before** the optional closing
 hashes. IDs are fixed random `mb-` plus 32 lowercase hexadecimal digits.
 The label is only a human hint; neither the original filename nor its path
 is part of identity. Moving or renaming the note does not require redirects.
-Only explicit marking or link creation can generate an ID. Marking changes
-an unsaved draft; moving alone never creates IDs or marks an entire library.
+Unless `md-block-auto-id` is set, only marking a block or making a link
+to it generates an ID. Marking changes an unsaved draft; moving alone never
+creates IDs or marks an entire library.
+
+### Where a link counts
+
+A link to a block is followed and listed as a backlink wherever it is read
+as text: in a paragraph, a heading, a bulleted or numbered list, a table,
+a quotation or a callout. A link in code or in raw HTML is an example, not
+a link. A bulleted item keeps its ID whatever is written below its first
+line; text in a quotation, a numbered list or a table is no block and an
+ID comment there does nothing.
+
+### An ID for every block
+
+A block gets its ID when a link to it is first made. Set
+`md-block-auto-id` to `t` and saving a note gives an ID to every heading,
+paragraph and list item that has none, so a link to any block changes only
+the note the link is in. `M-x md-block-add-missing-ids` does this once for
+the current note, without saving it. Notes that are not opened and saved
+keep the IDs they have.
+
+A line is left without an ID when a comment after it would change it: one
+that ends in a space or a backslash, holds another comment or HTML, or is
+only a picture. Numbered list items and text inside quotations, callouts,
+tables, code, display math and `%%` comments get none.
+
+Copying a note file outside Emacs copies its IDs, and a link to an ID that
+two blocks have cannot be followed until one of them is removed.
 
 ### Hidden identities
 
@@ -166,7 +220,7 @@ The label stays clickable. Copying the complete source link keeps its
 Markdown destination; unlike an identity comment, it is a reference.
 Ordinary URLs, images and literal examples in code stay unchanged in source.
 
-`C-c b v` toggles identity comments and source link syntax together in the
+**Toggle block IDs** in `embark-act` toggles identity comments and source link syntax together in the
 current buffer. Set `md-block-hide-ids` to nil to start with both shown.
 The read-only rendered view always displays link labels, not addresses.
 This changes only the display: the source, the saved and auto-saved

@@ -209,7 +209,8 @@ Unmarked blocks require explicit ID creation with `md-block-add-id' first."
          (defaults (delq nil (mapcar (lambda (s) (car (rassoc s choices)))
                                      (md-property-values old)))))
     (unless choices
-      (user-error "No matching note or marked block; use C-c b i to mark a target"))
+      (user-error (substitute-command-keys
+                   "No matching note or marked block; use \\[md-block-add-id] to mark a target")))
     (let* ((selection (if multiple
                           (completing-read-multiple
                            "Targets (; separated): " choices nil t
@@ -280,7 +281,7 @@ With OUTGOING, show destinations instead of incoming sources."
          (buffer (md-notes--view-buffer "*MD Property Check*" #'special-mode)))
     (with-current-buffer buffer
       (special-mode)
-      (setq-local default-directory root md-block-directory root)
+      (setq-local default-directory root md-notes-directory root)
       (let ((inhibit-read-only t))
         (erase-buffer)
         (md-notes--section "Incompatible property values" rows)

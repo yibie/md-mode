@@ -222,7 +222,7 @@
     (md-store-check store (plist-get textui-state :generation))
     (with-current-buffer buffer
       (special-mode)
-      (setq-local default-directory root md-block-directory root)
+      (setq-local default-directory root md-notes-directory root)
       (let ((inhibit-read-only t))
         (erase-buffer)
         (md-notes--section "Referenced by" (md-property-relations store row))
@@ -262,8 +262,8 @@
             (side . right) (slot . 1) (window-width . 0.38))))
     (with-current-buffer buffer
       (unless (derived-mode-p 'md-property-panel--mode) (md-property-panel--mode))
-      (setq-local md-block-directory (plist-get model :root)
-                  default-directory md-block-directory))
+      (setq-local md-notes-directory (plist-get model :root)
+                  default-directory md-notes-directory))
     (textui-open (buffer-name buffer) #'md-property-panel--frame model)
     (when-let* ((window (get-buffer-window buffer)))
       (select-window window)

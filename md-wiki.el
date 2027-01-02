@@ -254,7 +254,7 @@ the workspace can embed notes.
 
 Call this in the buffer of the note while it still visits FILE, because
 the index is brought up to date here, with the drafts of open notes."
-  (let* ((root (and (bound-and-true-p md-block-directory)
+  (let* ((root (and (bound-and-true-p md-notes-directory)
                     (ignore-errors (md-block--root))))
          (root (and root (file-in-directory-p file root) root))
          (store (and root (ignore-errors (md-store-sync))))
@@ -452,7 +452,7 @@ Mark names and create their entries together in the concept file."
          (buffer (md-notes--view-buffer "*MD Uncreated*" 'md-wiki-list-mode)))
     (with-current-buffer buffer
       (md-wiki-list-mode)
-      (setq-local md-block-directory root default-directory root)
+      (setq-local md-notes-directory root default-directory root)
       (md-wiki--list-update)
       (tabulated-list-print))
     (pop-to-buffer-same-window buffer)

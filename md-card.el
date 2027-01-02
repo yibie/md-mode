@@ -28,7 +28,7 @@
 (require 'subr-x)
 (require 'url)
 
-(defvar md-block-directory)
+(defvar md-notes-directory)
 (defvar url-request-extra-headers)
 (declare-function md-block--root "md-block" ())
 
@@ -98,7 +98,7 @@ Each value lists the (MARKER . URL) pairs waiting for that card.")
 (defun md-card--directory (file)
   "Return the directory that holds the posts for the note FILE.
 FILE is nil for a buffer without a file."
-  (let ((root (and file (bound-and-true-p md-block-directory)
+  (let ((root (and file (bound-and-true-p md-notes-directory)
                    (require 'md-block)
                    (ignore-errors (md-block--root)))))
     (if (and root (file-in-directory-p file root))

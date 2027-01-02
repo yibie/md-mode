@@ -22,7 +22,7 @@
 
 (defcustom md-store-concept-file "concepts.md"
   "Note collecting the entries of names that have no file of their own.
-The path is relative to `md-block-directory'.  Every heading there with
+The path is relative to `md-notes-directory'.  Every heading there with
 a block identity is the entry of its title."
   :type 'string
   :group 'md-block)

@@ -237,7 +237,7 @@ A nil RESULT means that TEXT stays as it is."
                           (copy-tree buffer-undo-list)
                           (copy-sequence kill-ring) (md-block-tests--disk "a.md")
                           (md-block-tests--disk "b.md") buffer-invisibility-spec
-                          (directory-files md-block-directory))))
+                          (directory-files md-notes-directory))))
                  (before (funcall observe))
                  (result (md-export-tests--result 20)))
         (should (equal (funcall observe) before))

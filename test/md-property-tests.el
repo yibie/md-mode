@@ -185,7 +185,7 @@
        (funcall (plist-get props :exit-function) "状态" 'finished))
      (should (equal (buffer-string) "# 书\n状态:: \n"))
      (should (equal (nth 2 (md-property-completion-at-point)) '("在读")))
-     (let ((md-block-directory "/different/"))
+     (let ((md-notes-directory "/different/"))
        (should-not (md-property-completion-at-point)))
      (insert "新值")
      (should (equal (buffer-string) "# 书\n状态:: 新值\n")))))
@@ -579,7 +579,7 @@
                            (md-property-inline--reveal)
                            (search-forward "状态")
                            (should (get-char-property (point) 'display))
-                           (let ((md-block-directory (expand-file-name "other" root)))
+                           (let ((md-notes-directory (expand-file-name "other" root)))
                              (md-property-inline-refresh)
                              (should-not (get-char-property (point) 'display)))))
 

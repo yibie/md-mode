@@ -6,7 +6,7 @@
 ;; Assisted-by: Codex:gpt-5.5
 ;; URL: https://github.com/yibie/md-mode
 ;; Version: 0.5.0
-;; Package-Requires: ((emacs "29.1") (textui "0.7.0"))
+;; Package-Requires: ((emacs "29.1") (textui "0.7.0") (embark "1.1"))
 ;; Keywords: wp, convenience
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -31,6 +31,10 @@
 ;; reverting, or changing major modes.
 
 ;;; Code:
+
+;; Settings made under the old name apply before `md-block' is loaded.
+(define-obsolete-variable-alias 'md-block-directory 'md-notes-directory
+  "0.6.0")
 
 (require 'md-block-ids)
 (require 'md-property-inline)
@@ -226,8 +230,13 @@ not load or require `markdown-mode'."
 (autoload 'md-block-mark "md-block" nil t)
 (autoload 'md-block-copy "md-block" nil t)
 (autoload 'md-block-add-id "md-block" nil t)
+(autoload 'md-block-copy-link "md-block" nil t)
+(autoload 'md-block-add-missing-ids "md-block" nil t)
+(autoload 'md-block-auto-ids "md-block")
 (autoload 'md-block-insert-link "md-block" nil t)
 (autoload 'md-block-insert-embed "md-embed" nil t)
+(autoload 'md-block-toggle-embed "md-embed" nil t)
+(autoload 'md-block-copy-children "md-embed" nil t)
 (autoload 'md-block-visit-embed "md-embed" nil t)
 (autoload 'md-embed-prepare-render "md-embed")
 (autoload 'md-view-prepare-render "md-view")
@@ -308,51 +317,15 @@ not load or require `markdown-mode'."
 (autoload 'md-act "md-actions" nil t)
 (autoload 'md-embark-mode "md-actions" nil t)
 
-(defvar-keymap md-mode-task-map
-  :doc "Edit a task directly in its note."
-  "p" #'md-task-set-field
-  "s" #'md-task-set-field
-  "d" #'md-task-set-field)
-
 (defvar-keymap md-mode-block-map
-  :doc "Keyboard source block selection, linking, movement and recovery."
-  "m" #'md-block-mark
-  "w" #'md-block-copy
-  "i" #'md-block-add-id
-  "l" #'md-block-insert-link
-  "E" #'md-block-insert-embed
-  "s" #'md-block-edit-embed
-  "S" #'md-block-undo-embed-edit
-  "f" #'md-notes-switch
-  "n" #'md-notes-new
+  :doc "Keys for what is done many times a day and needs no object at point.
+It has no key until `md-mode-command-prefix' names one.  Everything
+else is an action of `embark-act'."
   "." #'md-daily-today
-  "<" #'md-daily-previous
-  ">" #'md-daily-next
-  "y" #'md-daily-view
+  "n" #'md-notes-new
+  "f" #'md-notes-switch
   "/" #'md-notes-search
-  "a" #'md-notes-references
-  "p" #'md-property-panel
-  "P" #'md-notes-set-property
-  "d" #'md-notes-database
-  "D" #'md-property-database
-  "t" md-mode-task-map
-  "T" #'md-task-list
-  "A" #'md-task-agenda
-  "C" #'md-task-calendar
-  "#" #'md-tag-find
-  "K" #'md-notes-kanban
-  "V" #'md-view-insert
-  "G" #'md-notes-graph
-  "j" #'md-block-jump
-  "b" #'md-block-show-backlinks
-  "B" #'md-block-backlinks-mode
-  "g" #'md-block-refresh-backlinks
-  "e" #'md-block-toggle-backlinks
-  "o" #'md-block-visit-backlink
-  "x" #'md-block-move-to
-  "u" #'md-block-undo-move
-  "r" #'md-block-recover
-  "v" #'md-block-toggle-ids)
+  "l" #'md-block-insert-link)
 
 (defvar-keymap md-mode-map
   :parent text-mode-map
@@ -387,9 +360,26 @@ not load or require `markdown-mode'."
   "C-c C-l" #'md-mode-insert-link
   "C-c C-i" #'md-mode-insert-image
   "C-c C-s" md-mode-style-map
-  "C-c C-v" #'md-mode-toggle-markup
-  "C-c b" md-mode-block-map
-  "C-c /" #'md-notes-command-menu)
+  "C-c C-v" #'md-mode-toggle-markup)
+
+(defun md-mode--set-command-prefix (symbol key)
+  "Set SYMBOL to KEY and move `md-mode-block-map' to that prefix key."
+  (when-let* (((boundp symbol))
+              (old (symbol-value symbol))
+              ((eq (keymap-lookup md-mode-map old) md-mode-block-map)))
+    (keymap-unset md-mode-map old t))
+  (set-default symbol key)
+  (when key
+    (keymap-set md-mode-map key md-mode-block-map)))
+
+(defcustom md-mode-command-prefix nil
+  "Prefix key of the few commands used many times a day, or nil for none.
+The commands are those of `md-mode-block-map'.  Set this with
+`setopt' or Customize so that the key moves.  Everything else, and
+these commands too, are actions of `embark-act' in `md-embark-mode'."
+  :type '(choice (const :tag "No prefix key" nil) key)
+  :set #'md-mode--set-command-prefix
+  :group 'md-mode)
 
 (defvar-keymap md-render-view-map
   :doc "Keymap active while an `md-mode' buffer shows rendered Markdown."
@@ -2915,7 +2905,7 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
             (goto-char (point-min))
             (when (search-forward "<!-- md-embed -->" nil t)
               (md-embed-prepare-render))
-            (when (and origin (bound-and-true-p md-block-directory)
+            (when (and origin (bound-and-true-p md-notes-directory)
                        (string-search "md-view" source))
               (setq views (md-view-prepare-render origin)))
             (let ((md-render-wiki-links (or origin t))
@@ -2968,7 +2958,9 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
   "Restore source for saving and remember the current view.
 Reset the pending state on every save, including retries after a failure."
   (setq md-mode--render-after-save-p md-mode--rendered-p)
-  (md-mode-show-source))
+  (md-mode-show-source)
+  (when (bound-and-true-p md-block-auto-id)
+    (md-block-auto-ids)))
 
 (defun md-mode--after-save ()
   "Restore the rendered view after a successful save."

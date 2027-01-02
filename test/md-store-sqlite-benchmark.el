@@ -104,7 +104,7 @@ TOTAL is the fixture size.  FILTERED selects the compound query."
 (defun md-store-sqlite-benchmark--restart (root path hits)
   "Measure a fresh process opening PATH under ROOT, expecting HITS.
 A nil PATH means rebuild the nonpersistent Elisp store."
-  (let ((md-block-directory root) (md-store-backend 'memory)
+  (let ((md-notes-directory root) (md-store-backend 'memory)
         (gc-cons-percentage 0.1) db store)
     (dolist (check (if path '(nil t) '(t)))
       (garbage-collect)
@@ -175,7 +175,7 @@ Use a fresh disposable Emacs process, never an existing note collection."
   (let* ((root (file-name-as-directory
                 (file-truename (make-temp-file "md-compare-" t))))
          (default-directory root)
-         (md-block-directory root)
+         (md-notes-directory root)
          (md-store-backend 'memory)
          (md-store--current nil)
          (gc-cons-percentage 0.1)

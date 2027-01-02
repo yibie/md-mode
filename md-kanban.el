@@ -250,7 +250,7 @@
       (user-error "Use e to select a checked relation target"))
     (when (plist-get row :unsupported) (user-error "Edit complex front matter in source"))
     (with-current-buffer buffer
-      (let* ((md-block-directory root)
+      (let* ((md-notes-directory root)
              (before (md-block--source))
              (end (with-temp-buffer
                     (insert before)
@@ -299,7 +299,7 @@ Update only its Markdown draft.  Use U to undo the last board move."
     (with-current-buffer buffer
       (unless (and (derived-mode-p 'md-mode) (not (buffer-narrowed-p)))
         (user-error "Open the full Markdown draft to undo"))
-      (let ((md-block-directory root)
+      (let ((md-notes-directory root)
             (rendered (bound-and-true-p md-render-view-mode)))
         (when rendered (md-mode-show-source))
         (unwind-protect
@@ -354,7 +354,7 @@ DERIVE is a value of `md-database--derive'."
         (buffer (generate-new-buffer "*MD Kanban*")))
     (pop-to-buffer-same-window buffer)
     (md-kanban--mode)
-    (setq-local md-block-directory root default-directory root md-database--scope scope
+    (setq-local md-notes-directory root default-directory root md-database--scope scope
                 md-database--derive derive)
     (when view (md-database--apply-view view))
     (setq md-database--group field)

@@ -95,6 +95,26 @@
                  (md-mode-tests--imenu-shape children))))))
    index))
 
+(ert-deftest md-mode-command-prefix-moves-and-old-directory-name-works ()
+  (let ((old md-mode-command-prefix))
+    (unwind-protect
+        (progn
+          (setopt md-mode-command-prefix "C-c n")
+          (should (eq (keymap-lookup md-mode-map "C-c n .") 'md-daily-today))
+          (should-not (keymap-lookup md-mode-map "C-c b"))
+          (with-temp-buffer
+            (md-mode)
+            (should (equal (substitute-command-keys "\\[md-notes-new]")
+                           "C-c n n")))
+          (setopt md-mode-command-prefix nil)
+          (should-not (keymap-lookup md-mode-map "C-c n")))
+      (setopt md-mode-command-prefix old))
+    (should-not md-mode-command-prefix)
+    (should-not (keymap-lookup md-mode-map "C-c b")))
+  (require 'md-block)
+  (let ((md-block-directory "/tmp/old-name/"))
+    (should (equal md-notes-directory "/tmp/old-name/"))))
+
 (ert-deftest md-mode-opens-in-editable-styled-source ()
   (with-temp-buffer
     (insert md-mode-tests--source)

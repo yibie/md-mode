@@ -1,7 +1,7 @@
 # Properties and tasks
 
 Try this in a [disposable workspace](workspace.md#try-it-without-your-notes).
-Enable `md-mode` and set `md-block-directory` explicitly. Markdown is the
+Enable `md-mode` and set `md-notes-directory` explicitly. Markdown is the
 source of truth. Indexes, suggestions, default values, reverse relations
 and rendered rows do not write to notes.
 
@@ -38,7 +38,7 @@ page:: 42
   and ambiguous or duplicate fields are not targets for automatic rewriting.
   The conservative parser is not a full Markdown or YAML parser.
 - In source, the separator appears as a muted dot. Point on the field
-  reveals `::`. `C-c b v` also reveals the raw delimiters in this buffer.
+  reveals `::`. **Toggle block IDs** in `embark-act` also reveals the raw delimiters in this buffer.
   The actual text, clipboard semantics and saved bytes do not change.
   Display refresh after structural edits is deferred until idle.
 - Use `M-x md-property-refresh-completions` or open the property panel
@@ -52,7 +52,7 @@ page:: 42
 
 ## Property panel
 
-`C-c b p` opens a TextUI side panel. At a block with local fields it
+**Properties** in `embark-act` opens a TextUI side panel. At a block with local fields it
 starts on that block; otherwise it starts on the note. Use `b` to create
 a block's first field. The panel follows explicit targets, not every
 cursor movement in another window.
@@ -66,7 +66,7 @@ cursor movement in another window.
 | `t` / `r` | Choose a type / inspect typed incoming and outgoing links. |
 | `g` / `q` | Refresh from source point / close. |
 
-`C-c b P` invokes the direct note prompt. `C-u C-c b p` still removes
+**Set a note property** in `embark-act` invokes the direct note prompt. `C-u M-x md-property-panel` still removes
 a note field. Edits apply to the live source, including unsaved drafts.
 The source buffer owns undo; save there normally. Reopen or refresh
 a stale snapshot. Do not work around a conflict by blindly reapplying
@@ -119,7 +119,7 @@ Lisp, SQL or template expressions from these declarations.
   empty or duplicate entries. `node` holds one Markdown link. A target
   constraint includes descendants of the named type. Use a real note or a
   block that already has a unique persistent ID. To make a block a target,
-  explicitly run `C-c b i` there and confirm. Browsing never assigns IDs.
+  run **Add block ID** in `embark-act` there. Browsing never assigns IDs.
   Links use relative Markdown paths or `md-block:` URLs. The `r` view
   derives reverse links from declared relations, not a second editable
   field. Moving a file can break relative links. External renames are
@@ -150,10 +150,10 @@ Write the full path in Markdown. No separate parent records are needed.
 - [ ] 购买胶卷 #生活/摄影
 ```
 
-In notes under `md-block-directory`, both source and reading views show
+In notes under `md-notes-directory`, both source and reading views show
 `#编辑器`. In source, moving into the tag reveals only that path. Moving to
 the next punctuation mark, space or line end folds it again. Hover to
-see the hierarchy. `C-c b v` switches all paths along with block markup in
+see the hierarchy. **Toggle block IDs** in `embark-act` switches all paths along with block markup in
 this buffer. Copy and save keep the full paths. Set `md-tag-compact` to
 `nil` before opening a note to always show full paths. Scoped table,
 agenda and board titles use cached short labels, not new tag identities.
@@ -163,7 +163,7 @@ agenda and board titles use cached short labels, not new tag identities.
   continues a path rather than invoking the task field prompt. Local
   suggestions use the last display pass; use `M-x md-property-refresh-completions`
   to prepare workspace choices. Typing does not scan notes or query SQLite.
-- Click a tag or press `C-c C-o` on it for matching objects. Use `C-c b #`
+- Click a tag or press `C-c C-o` on it for matching objects. Use **Find tag** in `embark-act`
   (`md-tag-find`) to pick another path, including a parent. In the example,
   `#工作` finds the heading and the first task. `#工作/开发` selects only
   the first task. Neither matches `#工作室` or `#私人/开发`. A search for
@@ -181,7 +181,7 @@ agenda and board titles use cached short labels, not new tag identities.
 
 ## Query and edit
 
-`C-c b d` still queries saved and draft note fields only. `C-c b D`
+**Database** in `embark-act` still queries saved and draft note fields only. **Object properties** in `embark-act`
 projects effective fields for `notes`, `headings`, `blocks` (paragraphs,
 unordered items and checkbox tasks), `tasks` or `objects` (all scopes).
 Filter with `F`, group with `G`, summarize with `A` and open a board with
@@ -228,11 +228,11 @@ Dates outside the current year include the year. Hover for the full value.
 
 | At a task | Action |
 | --- | --- |
-| `C-c b t p` | Choose a priority, normally A, B or C. |
-| `C-c b t s` | Pick the planned work day. |
-| `C-c b t d` | Pick the deadline. |
+| **Set priority** in `embark-act` | Choose a priority, normally A, B or C. |
+| **Schedule** in `embark-act` | Pick the planned work day. |
+| **Set deadline** in `embark-act` | Pick the deadline. |
 | `C-u` before one of these keys | Remove just that local field. |
-| `C-c b v` | Toggle the underlying field lines and other markup in this buffer. |
+| **Toggle block IDs** in `embark-act` | Toggle the underlying field lines and other markup in this buffer. |
 
 Click a label to edit it or use `M-x md-task-set-field`. The Org calendar
 starts on the existing date, if valid. Choose a day or type an ISO date.
@@ -273,8 +273,8 @@ complete; other states such as `[/]` are open. `scheduled` is the intended work 
 the same day. `priority` defaults to a choice of A, B or C when edited.
 Task-specific schema declarations can supply their own definitions.
 
-- `C-c b T` lists open tasks by priority; `C-c b A` shows dated occurrences,
-  invalid dates and unscheduled tasks. `C-c b C` opens the month calendar.
+- **TODO list** in `embark-act` lists open tasks by priority; **Agenda** in `embark-act` shows dated occurrences,
+  invalid dates and unscheduled tasks. **Calendar** in `embark-act` opens the month calendar.
 - In a list or agenda use `RET` to visit, `x` to toggle, `s` to schedule,
   `d` to set a deadline, `P` for priority and `e` for another property.
   Prefix a property command with `C-u` to remove its local value.

@@ -233,7 +233,7 @@
 
 (ert-deftest md-view-scope-and-insertion-guard ()
   (md-view-tests--workspace
-   (let ((md-block-directory nil))
+   (let ((md-notes-directory nil))
      (md-mode-render)
      (should-not md-view--sites)
      (md-mode-show-source))

@@ -19,13 +19,17 @@
 (require 'md-property-source)
 
 (declare-function md-mode-source-string "md-mode" ())
+(declare-function md-block-ids-refresh "md-block-ids" (&optional rendering))
 (declare-function md-mode-show-source "md-mode" ())
 
 (defgroup md-block nil
   "Directory-scoped Markdown blocks."
   :group 'text)
 
-(defcustom md-block-directory nil
+(define-obsolete-variable-alias 'md-block-directory 'md-notes-directory
+  "0.6.0")
+
+(defcustom md-notes-directory nil
   "Local directory containing eligible .md files, or nil to disable.
 Subdirectories are included.  Symbolic links and names that start with a
 dot are left out.  Set this explicitly; commands never infer a note
@@ -38,17 +42,26 @@ directory from the current file."
 
 (defun md-block--root ()
   "Return the explicitly configured local root, or signal a user error."
-  (unless (and md-block-directory
-               (not (file-remote-p md-block-directory))
-               (file-directory-p md-block-directory))
-    (user-error "No local md-block-directory is configured"))
-  (file-name-as-directory (file-truename md-block-directory)))
+  (unless (and md-notes-directory
+               (not (file-remote-p md-notes-directory))
+               (file-directory-p md-notes-directory))
+    (user-error "No local md-notes-directory is configured"))
+  (file-name-as-directory (file-truename md-notes-directory)))
+
+(defcustom md-block-auto-id nil
+  "Non-nil means saving a note gives an ID to each block that has none.
+Every heading, paragraph and list item then ends in a comment such as
+<!-- md-block:mb-... -->, which Emacs hides, so that a link to any
+block can be made without changing the note the block is in.  With
+nil, a block gets its ID when a link to it is first made."
+  :type 'boolean
+  :group 'md-block)
 
 (defun md-block--file (file &optional existing)
   "Validate FILE inside the configured root and return its canonical name.
 With EXISTING, reject missing files and multiply linked files as well."
   (let* ((root (md-block--root))
-         (configured (file-name-as-directory (expand-file-name md-block-directory)))
+         (configured (file-name-as-directory (expand-file-name md-notes-directory)))
          (file (expand-file-name (or file "")))
          (base (if (string-prefix-p configured file) configured root))
          (canonical (expand-file-name (file-relative-name file base) root)))
@@ -222,13 +235,18 @@ If ON-LINK is non-nil, also report references from the same parse."
            (spans (md-syntax-active-spans nodes)))
       (when on-link
         (md-block--map-backlinks
-         on-link (md-property-link-spans spans (md-property-front-matter))))
+         on-link (md-property-link-spans (md-syntax-link-spans nodes)
+                                         (md-property-front-matter))))
       (cl-loop for node in nodes
-               do (when (and (or (eq (plist-get node :reason) 'container)
-                                 (and (memq (plist-get node :type) '(item task))
-                                      (not (plist-get node :safe))))
+               ;; Raw HTML is opaque to the end of the note, so an ID
+               ;; inside it could be a second copy that nothing sees.
+               ;; Quotations, numbered lists and tables only hold text:
+               ;; a link there is a link, and an ID there is no block.
+               do (when (and (eq (plist-get node :reason) 'container)
+                             (string-prefix-p
+                              "<" (string-trim-left (plist-get node :text)))
                              (string-match-p
-                              "md-block:"
+                              "<!-- md-block:"
                               (buffer-substring-no-properties
                                (plist-get node :begin) (plist-get node :end))))
                     (user-error "Unsupported container with block syntax in %s" file))
@@ -273,7 +291,7 @@ checks for interactive lookups and batched visual backlink queries."
                          "\\))")))
     (goto-char (point-min))
     (while (re-search-forward regexp nil t)
-      ;; Active spans already exclude unsupported nodes.  Both sequences
+      ;; The spans already exclude code and raw HTML.  Both sequences
       ;; are ordered, so never walk every node again for each reference.
       (let ((begin (match-beginning 0)) (end (match-end 0))
             (target (match-string-no-properties 1)))
@@ -297,7 +315,7 @@ Validate ID uniqueness first.  Each result names :file and :position."
            (push (list :file (car document) :position begin
                        :source (cdr document)
                        :line (line-number-at-pos begin)) result))
-         (md-property-link-spans (md-syntax-active-spans) (md-property-front-matter))
+         (md-property-link-spans (md-syntax-link-spans) (md-property-front-matter))
          id)))
     (nreverse result)))
 
@@ -409,8 +427,9 @@ With INCLUDE-EMPTY, include an EOF boundary for notes with no blocks."
 
 ;;;###autoload
 (defun md-block-add-id ()
-  "Explicitly offer to mark the source block at point with a global ID.
-Do not save the note.  Existing duplicate IDs are rejected, not replaced."
+  "Give the source block at point a global ID and return the ID.
+Return the ID it already has when there is one.  Do not save the
+note.  Existing duplicate IDs are rejected, not replaced."
   (interactive)
   (let* ((node (md-block--selected))
          (entry (seq-find (lambda (item)
@@ -424,37 +443,149 @@ Do not save the note.  Existing duplicate IDs are rejected, not replaced."
       (user-error "Block has an unrecognized identity comment; inspect it first"))
     (if existing
         (progn (md-block-resolve existing) existing)
-      (unless (yes-or-no-p "Add a persistent identity comment to this block? ")
-        (user-error "Identity marking cancelled; nothing changed"))
       (let* ((id (md-block-new-id))
              (candidates (md-block--documents (list id))))
         (when (seq-some (lambda (doc) (string-match-p id (cdr doc))) candidates)
           (user-error "Generated ID collision; retry marking"))
-        (save-excursion
-          (goto-char (plist-get node :begin))
-          (end-of-line)
-          (when (and (eq (plist-get node :type) 'heading)
-                     (re-search-backward "[ \t]+#+[ \t]*$" (pos-bol) t))
-            (goto-char (match-beginning 0)))
-          (insert " <!-- md-block:" id " -->"))
+        (md-block--insert-id node id)
         id))))
+
+(defun md-block--insert-id (node id)
+  "Write ID at the end of the first line of the source block NODE."
+  (save-excursion
+    (goto-char (plist-get node :begin))
+    (end-of-line)
+    (when (and (eq (plist-get node :type) 'heading)
+               (re-search-backward "[ \t]+#+[ \t]*$" (pos-bol) t))
+      (goto-char (match-beginning 0)))
+    (insert " <!-- md-block:" id " -->")))
+
+(defun md-block--wants-id-p (entry)
+  "Return non-nil if the block ENTRY can take an ID and has none.
+Leave alone a line that a comment after it would change: one that ends
+in a line break, holds a comment, or is only a picture."
+  (let* ((node (plist-get entry :node))
+         (line (plist-get node :text)))
+    (and (not (plist-get entry :id))
+         ;; A heading is unsafe to move when its section holds code or a
+         ;; quotation, but only its own line matters here.
+         (if (eq (plist-get node :type) 'heading)
+             (not (string-match-p "<[!/A-Za-z]\\|\t" line))
+           (plist-get node :safe))
+         (not (string-match-p
+               (concat "<!--\\|\\(?:\\\\\\|[ \t]\\)\\'\\|\\`[ \t]*"
+                       "\\(?:\\(?:[-+*]\\|[0-9]+[.)]\\)[ \t]+"
+                       "\\(?:\\[.\\][ \t]+\\)?\\)?!\\[")
+               line)))))
+
+(defvar-local md-block--given nil
+  "The IDs that saving gave to blocks, as (MARKER LINE ID) entries.
+MARKER is at the start of the block and LINE is its first line.")
+
+(defun md-block--given-id (node)
+  "Return the ID that a save gave the block NODE before, if it is gone.
+Undoing past a save takes the ID out of the text while links made since
+then still lead to it, so the block gets the same one again."
+  (let* ((begin (plist-get node :begin))
+         (entry (seq-find (lambda (entry)
+                            (and (eql (marker-position (car entry)) begin)
+                                 (equal (cadr entry) (plist-get node :text))))
+                          md-block--given)))
+    (and entry
+         (not (save-excursion
+                (goto-char (point-min))
+                (search-forward (nth 2 entry) nil t)))
+         (nth 2 entry))))
+
+(defun md-block--unmarked ()
+  "Return the nodes of the blocks of this note that can take an ID.
+Leave out display math and comments between pairs of \"$$\" or
+\"%%\", which the block parser reads as paragraphs."
+  (let ((limit 0) nodes)
+    (dolist (entry (md-block--entries buffer-file-name (md-block--source)))
+      (let* ((node (plist-get entry :node))
+             (begin (plist-get node :begin))
+             (line (plist-get node :text)))
+        (cond
+         ((< begin limit))
+         ((string-match "\\`[ \t]*\\(\\$\\$\\|%%\\|\\\\\\[\\|:::\\)" line)
+          (let ((open (match-string 1 line)))
+            (save-excursion
+              (goto-char (+ begin (match-end 0)))
+              (setq limit
+                    (cond ((equal open ":::") (pos-eol))
+                          ((search-forward (if (equal open "\\[") "\\]" open)
+                                           nil t)
+                           (pos-eol))
+                          (t (point-max)))))))
+         ((md-block--wants-id-p entry) (push node nodes)))))
+    (nreverse nodes)))
+
+;;;###autoload
+(defun md-block-add-missing-ids ()
+  "Give an ID to each block of this note that has none.
+Return how many blocks got one.  Do not save the note."
+  (interactive)
+  (md-block--file buffer-file-name)
+  (when (or buffer-read-only (buffer-base-buffer) (buffer-narrowed-p))
+    (user-error "Block editing needs a writable, unnarrowed source buffer"))
+  (let ((count 0))
+    ;; Work from the end so that earlier positions stay valid.
+    (dolist (node (nreverse (md-block--unmarked)))
+      (let ((id (or (md-block--given-id node) (md-block-new-id))))
+        (md-block--insert-id node id)
+        (unless (seq-find (lambda (entry) (equal (nth 2 entry) id))
+                          md-block--given)
+          (push (list (copy-marker (plist-get node :begin))
+                      (plist-get node :text) id)
+                md-block--given)))
+      (setq count (1+ count)))
+    ;; Hide the new comments now, not when Emacs is next idle.
+    (when (and (> count 0) (derived-mode-p 'md-mode)
+               (fboundp 'md-block-ids-refresh))
+      (md-block-ids-refresh))
+    (when (called-interactively-p 'interactive)
+      (message "Gave an ID to %d block%s" count (if (= count 1) "" "s")))
+    count))
+
+(defun md-block-auto-ids ()
+  "Give blocks their IDs before a save when `md-block-auto-id' is set.
+A note that cannot take them is saved as it is."
+  (when (and md-block-auto-id md-notes-directory buffer-file-name)
+    (condition-case failure
+        (md-block-add-missing-ids)
+      (user-error nil)
+      (error (message "Block IDs not added: %s"
+                      (error-message-string failure))))))
+
+;;;###autoload
+(defun md-block-copy-link ()
+  "Copy a link to the source block at point, giving the block an ID first.
+Yank the link in any note, then turn it into an embed if wanted."
+  (interactive)
+  (let ((id (md-block-add-id)))
+    (kill-new (md-block--link id buffer-file-name))
+    (message "Copied a link to this block")))
+
+(defun md-block--link (id file)
+  "Return the Markdown link to the block ID in FILE."
+  (concat "[" (replace-regexp-in-string "[][\\\\]" "" (file-name-base file))
+          "](md-block:" id ")"))
 
 ;;;###autoload
 (defun md-block-insert-link ()
-  "Insert a link to a chosen block, offering explicit identity marking.
+  "Insert a link to a chosen block, giving the block an ID first.
 The link label is a hint only; identity never depends on the note name."
   (interactive)
   (md-block--editable)
   (let* ((origin (copy-marker (point) t))
          (entry (md-block--read-block "Link to block: "))
          (buffer (md-block--visit entry))
-         (id (with-current-buffer buffer (md-block-add-id)))
-         (label (file-name-base (plist-get entry :file))))
+         (id (with-current-buffer buffer (md-block-add-id))))
     (unwind-protect
         (with-current-buffer (marker-buffer origin)
           (goto-char origin)
-          (insert "[" (replace-regexp-in-string "[][\\\\]" "" label)
-                  "](md-block:" id ")"))
+          (insert (md-block--link id (plist-get entry :file))))
       (set-marker origin nil))))
 
 ;;;###autoload

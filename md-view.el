@@ -688,7 +688,7 @@ FULL requests a new inventory rather than reusing the current index."
       (let ((buffer (generate-new-buffer "*MD View*")))
         (pop-to-buffer-same-window buffer)
         (md-database-mode)
-        (setq-local md-block-directory root default-directory root
+        (setq-local md-notes-directory root default-directory root
                     md-database--scope (plist-get spec :scope)
                     md-database--derive derive)
         (md-database--apply-view rules)

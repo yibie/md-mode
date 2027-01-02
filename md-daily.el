@@ -196,7 +196,11 @@ Nil means FORMAT holds letters that are not a known token."
         (user-error "Cannot read the daily note template: %s" file))
       (with-temp-buffer
         (insert-file-contents file)
-        (md-daily--fill (buffer-string) title time)))))
+        ;; The blocks of each day are new blocks: two notes cannot share
+        ;; the IDs that saving the template gave its blocks.
+        (md-daily--fill (replace-regexp-in-string md-syntax-block-id-regexp
+                                                  "\\2" (buffer-string))
+                        title time)))))
 
 ;;;; Files
 
@@ -300,7 +304,7 @@ The note is not made; following the link starts it."
   "Open the daily note named NAME and return non-nil, or return nil.
 Nil means NAME is not the name of a day.  This is a function for
 `md-wiki-create-functions'."
-  (when-let* (((bound-and-true-p md-block-directory))
+  (when-let* (((bound-and-true-p md-notes-directory))
               (time (ignore-errors (md-daily--parse name))))
     (md-daily--open-file time)
     t))

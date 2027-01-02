@@ -17,7 +17,7 @@
 
 (declare-function md-wiki-completion-at-point "md-wiki" ())
 (declare-function md-store-cached-palette "md-store" ())
-(defvar md-block-directory)
+(defvar md-notes-directory)
 (defvar md-mode--rendered-p)
 
 (defvar-local md-property-inline--marks nil "Field delimiter overlays.")
@@ -28,8 +28,8 @@
 
 (defun md-property-inline--enabled-p ()
   "Return whether this visiting buffer belongs to the configured workspace."
-  (and (bound-and-true-p md-block-directory) buffer-file-name
-       (string-prefix-p (file-name-as-directory (expand-file-name md-block-directory))
+  (and (bound-and-true-p md-notes-directory) buffer-file-name
+       (string-prefix-p (file-name-as-directory (expand-file-name md-notes-directory))
                         (expand-file-name buffer-file-name))))
 
 (defun md-property-inline--finish (name status)
@@ -266,7 +266,7 @@ only if the user accepts it."
 
 (defun md-property-inline--complete-wiki ()
   "Complete a wiki link, loading its support only when point is in one."
-  (when (and (bound-and-true-p md-block-directory) buffer-file-name
+  (when (and (bound-and-true-p md-notes-directory) buffer-file-name
              (not md-mode--rendered-p)
              (save-excursion (search-backward "[[" (pos-bol) t)))
     (md-wiki-completion-at-point)))

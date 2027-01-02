@@ -217,7 +217,7 @@ Each affected draft also gets one ordinary Emacs undo group."
               (when (bound-and-true-p md-render-view-mode)
                 (md-mode-show-source)
                 (push buffer rendered))
-              (let ((md-block-directory root)) (md-property-check-editable))))
+              (let ((md-notes-directory root)) (md-property-check-editable))))
           (mapc #'md-board--check-patch edits)
           (dolist (buffer buffers)
             (with-current-buffer buffer
@@ -289,7 +289,7 @@ Another link elsewhere in the same file does not count."
   "Confirm ACTION with optional NAME on a single selected arrow."
   (let* ((edge (or (md-board--connection)
                    (user-error "Select a directed arrow between two Markdown cards")))
-         (md-block-directory md-board--root))
+         (md-notes-directory md-board--root))
     (unless (if (eq action 'create) (not (plist-get edge :token)) (plist-get edge :token))
       (user-error "Select a %s arrow" (if (eq action 'create) "plain" "knowledge")))
     (let* ((store (md-board--store t))
@@ -370,7 +370,7 @@ Refuse to undo over an intervening edit, save or unavailable draft."
   (interactive)
   (let* ((record (or md-board--last-relation (user-error "No relation edit to undo")))
          (edits (plist-get record :edits))
-         (md-block-directory md-board--root))
+         (md-notes-directory md-board--root))
     (mapc #'md-board--check-patch edits)
     (unless (yes-or-no-p (format "%s\nUndo this relation in the board and drafts? "
                                  (md-board--preview edits)))

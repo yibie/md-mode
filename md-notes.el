@@ -61,6 +61,8 @@
     ("Link     Mentions of a name" . md-wiki-mentions)
     ("Link     Link to block" . md-block-insert-link)
     ("Link     Embed a block" . md-block-insert-embed)
+    ("Link     Turn a block link into an embed or back" . md-block-toggle-embed)
+    ("Link     Copy what is below the linked block" . md-block-copy-children)
     ("Link     Edit embedded source" . md-block-edit-embed)
     ("Link     Undo embedded edit" . md-block-undo-embed-edit)
     ("Link     Toggle visual backlinks" . md-block-backlinks-mode)
@@ -168,7 +170,8 @@ Never create a missing note or run file-local code on a board jump."
   "Select a note by its relative path, including unsaved notes."
   (interactive)
   (let ((choices (md-notes--paths)))
-    (unless choices (user-error "No notes; use C-c b n to start one"))
+    (unless choices (user-error (substitute-command-keys
+                                 "No notes; use \\[md-notes-new] to start one")))
     (md-notes--visit (cdr (assoc (completing-read "Note: " choices nil t) choices)))))
 
 ;;;###autoload
@@ -311,7 +314,7 @@ Never create a missing note or run file-local code on a board jump."
                   'md-notes-results-mode)))
     (with-current-buffer buffer
       (md-notes-results-mode)
-      (setq-local md-block-directory root default-directory root
+      (setq-local md-notes-directory root default-directory root
                   md-notes--kind kind md-notes--query query)
       (md-notes-refresh t))
     (pop-to-buffer-same-window buffer)))

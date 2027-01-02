@@ -99,7 +99,7 @@
 
 (defun md-backlinks--scan (request)
   "Scan the notes in REQUEST, returning only relevant file records."
-  (let* ((md-block-directory (plist-get request :root))
+  (let* ((md-notes-directory (plist-get request :root))
          (live (plist-get request :live))
          (targets (make-hash-table :test #'equal))
          (embeds (make-hash-table :test #'equal))
@@ -206,7 +206,8 @@
         (setq text
               (concat text "\n"
                       (propertize
-                       (format "   %d more  ·  C-c b o"
+                       (format (substitute-command-keys
+                                "   %d more  ·  \\[embark-act]")
                                (- count md-backlinks-preview-limit))
                        'face 'shadow 'mouse-face 'highlight
                        'md-backlink-hit 'more
@@ -237,13 +238,15 @@
 (defun md-backlinks--at-point ()
   "Return the visual backlink label on the current line."
   (unless md-block-backlinks-mode
-    (user-error "Enable visual backlinks with C-c b B"))
+    (user-error (substitute-command-keys
+                 "Enable visual backlinks with \\[md-block-backlinks-mode]")))
   (when md-backlinks--error (user-error "%s" md-backlinks--error))
   (let ((end (pos-eol)))
     (or (seq-find (lambda (overlay) (equal end (overlay-start overlay)))
                   md-backlinks--overlays)
         (user-error (if md-backlinks--process "Backlinks are loading"
-                      "No backlinks on this line; C-c b g refreshes")))))
+                      (substitute-command-keys
+                       "No backlinks on this line; \\[md-block-refresh-backlinks] refreshes"))))))
 
 (defun md-backlinks--toggle (overlay)
   "Expand or collapse OVERLAY, closing the previous preview."
@@ -275,7 +278,8 @@
                    (and (verify-visited-file-modtime buffer)
                         (equal (secure-hash 'sha256 (md-block--source))
                                (plist-get hit :digest)))))
-      (user-error "Reference changed; refresh with C-c b g"))
+      (user-error (substitute-command-keys
+                   "Reference changed; refresh with \\[md-block-refresh-backlinks]")))
     (when (with-current-buffer buffer (buffer-narrowed-p))
       (user-error "Widen the referring note before jumping"))
     (pop-to-buffer buffer)
@@ -478,7 +482,8 @@ Sending it at launch can block redisplay until Emacs reads the pipe."
   "Refresh all visual backlinks, including unsaved sources, asynchronously."
   (interactive)
   (unless md-block-backlinks-mode
-    (user-error "Enable visual backlinks with C-c b B"))
+    (user-error (substitute-command-keys
+                 "Enable visual backlinks with \\[md-block-backlinks-mode]")))
   (condition-case err
       (md-backlinks--start)
     (error (md-backlinks--fail (error-message-string err)))))
@@ -540,7 +545,7 @@ Sending it at launch can block redisplay until Emacs reads the pipe."
 ;;;###autoload
 (define-minor-mode md-block-backlinks-mode
   "Show clickable counts of incoming block links in this note.
-Only scan the explicitly configured local `md-block-directory'.
+Only scan the explicitly configured local `md-notes-directory'.
 Use `md-block-toggle-backlinks' on a block's first line to preview
 references and `md-block-visit-backlink' to visit one.  Saves trigger
 updates.  Use `md-block-refresh-backlinks' for external or draft changes."

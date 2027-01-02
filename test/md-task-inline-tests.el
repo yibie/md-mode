@@ -107,7 +107,7 @@
                 (lambda (&rest _) "2028-02-29")))
        (dolist (key '("p" "s" "d"))
          (let ((last-command-event (aref key 0)))
-           (call-interactively (key-binding (kbd (concat "C-c b t " key)))))))
+           (call-interactively #'md-task-set-field))))
      (should (equal (buffer-string)
                     "- [ ] Task\n  priority:: B\n  scheduled:: 2028-02-29\n  deadline:: 2028-02-29\n- [ ] Other\n"))
      (should (md-task-inline-tests--label "Task"))

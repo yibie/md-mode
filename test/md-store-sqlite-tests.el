@@ -18,7 +18,7 @@
      (skip-unless (sqlite-available-p))
      (let* ((root (file-name-as-directory
                    (file-truename (make-temp-file "md-sql-test-" t))))
-            (md-block-directory root)
+            (md-notes-directory root)
             (default-directory root)
             (md-store-backend 'memory)
             (md-store--current nil)

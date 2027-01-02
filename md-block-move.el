@@ -289,7 +289,9 @@ At LIST-BOUNDARY, preserve tight sibling list spacing."
 Emacs normally catches before-save hook errors and continues writing.  Run
 these hooks once ourselves so a failure stops the operation instead."
   (let ((buffer (current-buffer)) (file buffer-file-name))
-    (run-hooks 'before-save-hook)
+    ;; IDs added now would not be in the preview that was confirmed.
+    (let ((md-block-auto-id nil))
+      (run-hooks 'before-save-hook))
     (unless (and (eq buffer (current-buffer)) (equal file buffer-file-name))
       (user-error "Save hook changed the participating buffer or file"))
     (md-block--editable)

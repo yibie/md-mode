@@ -162,7 +162,8 @@ Use NODES for embeds."
                                    (append (md-tag-values (cdr (assoc "tags" fields))) paths))
             :blocks blocks
             :schemas (md-property-source-schemas nodes)
-            :links (md-store--links root file spans nodes front)))))
+            :links (md-store--links root file (md-syntax-link-spans nodes)
+                                    nodes front)))))
 
 ;;;; Incremental indexing
 
@@ -601,7 +602,7 @@ Programmatic `md-store-sync' is always synchronous."
          (request (json-parse-string (read-string "") :object-type 'plist
                                      :array-type 'list))
          (md-store-backend 'sqlite)
-         (md-block-directory (plist-get request :root))
+         (md-notes-directory (plist-get request :root))
          (md-store-cache-directory (plist-get request :directory))
          (md-store--worker-live (mapcar #'list (plist-get request :open))))
     (condition-case err
@@ -931,13 +932,13 @@ Collect once on explicit request, never during completion or redisplay."
                    (puthash key (sort (hash-table-keys values) #'string<) map)) map)
         (md-store-check store revision)
         (setf cache (cons revision map) (md-store-palette-cache store) cache
-              (md-store-palette-directory store) (expand-file-name md-block-directory))))
+              (md-store-palette-directory store) (expand-file-name md-notes-directory))))
     (cdr cache)))
 
 (defun md-store-cached-palette ()
   "Return the current workspace's last completion map without I/O."
-  (when (and md-store--current md-block-directory buffer-file-name
-             (equal (expand-file-name md-block-directory)
+  (when (and md-store--current md-notes-directory buffer-file-name
+             (equal (expand-file-name md-notes-directory)
                     (md-store-palette-directory md-store--current))
              (string-prefix-p (md-store-root md-store--current)
                               (expand-file-name buffer-file-name)))
@@ -948,9 +949,9 @@ Collect once on explicit request, never during completion or redisplay."
 FILE defaults to that of the current buffer.  Do not touch any file or
 database.  The index may be out of date."
   (unless file (setq file buffer-file-name))
-  (when (and md-store--current md-block-directory file
+  (when (and md-store--current md-notes-directory file
              (equal (md-store-root md-store--current)
-                    (file-name-as-directory (expand-file-name md-block-directory)))
+                    (file-name-as-directory (expand-file-name md-notes-directory)))
              (string-prefix-p (md-store-root md-store--current) (expand-file-name file)))
     md-store--current))
 
