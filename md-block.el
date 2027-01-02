@@ -431,12 +431,19 @@ With INCLUDE-EMPTY, include an EOF boundary for notes with no blocks."
 Return the ID it already has when there is one.  Do not save the
 note.  Existing duplicate IDs are rejected, not replaced."
   (interactive)
-  (let* ((node (md-block--selected))
-         (entry (seq-find (lambda (item)
-                            (= (plist-get (plist-get item :node) :begin)
-                               (plist-get node :begin)))
-                          (md-block--entries buffer-file-name (md-block--source))))
+  (let* ((node (progn (md-block--editable) (md-syntax-block-at)))
+         (entry (and node
+                     (seq-find (lambda (item)
+                                 (= (plist-get (plist-get item :node) :begin)
+                                    (plist-get node :begin)))
+                               (md-block--entries buffer-file-name
+                                                  (md-block--source)))))
          (existing (plist-get entry :id)))
+    ;; A heading or a bulleted item with a code block below it cannot be
+    ;; moved, but the end of its first line is known.
+    (unless (and node (or existing (plist-get node :safe)
+                          (memq (plist-get node :type) '(heading item task))))
+      (user-error "Unsupported or ambiguous source block"))
     (unless entry (user-error "Block first line is protected syntax"))
     (when (and (not existing)
                (string-match-p "<!-- md-block:" (plist-get node :text)))

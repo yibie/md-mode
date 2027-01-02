@@ -144,8 +144,8 @@
   Messages name the keys in use.
 - `md-block-directory` is now `md-notes-directory`. The old name still works.
 - Linking to a block that has no ID gives it one without asking first.
-- A link property with no type of target offers notes and headings; a
-  prefix argument offers every block that has an ID.
+- The choices for a link property list notes first, then headings, then
+  other blocks that have an ID.
 
 - Notes in files or directories whose names start with a dot, such as `.trash`
   and `.obsidian`, are no longer part of the workspace, as in Obsidian.

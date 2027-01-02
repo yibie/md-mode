@@ -518,7 +518,16 @@
                     "lazy\n" "  1. sub\n" "    - sub\n"))
       (md-block-tests--notes `(("a.md" . ,(concat "- One" own "\n" rest)))
         (should (equal (plist-get (md-block-resolve id) :file)
-                       (expand-file-name "a.md" root)))))
+                       (expand-file-name "a.md" root)))
+        ;; A link to it can be copied, and such an item can get an ID.
+        (with-current-buffer (md-block-tests--buffer "a.md")
+          (goto-char (point-min))
+          (md-block-copy-link)
+          (should (string-search id (current-kill 0)))
+          (replace-string-in-region own "" (point-min) (point-max))
+          (goto-char (point-min))
+          (md-block-copy-link)
+          (should (string-match-p "\\`- One <!-- md-block:mb-" (buffer-string))))))
     ;; A link is only a link wherever it is, and quoted text is no block.
     (dolist (text (list (concat "1. see " link "\n")
                         (concat "| a | b |\n|---|---|\n| " link " | 2 |\n")

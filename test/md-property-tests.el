@@ -283,7 +283,7 @@
                                        (should (string-search "作者:: 新作者" (md-block--source)))))
                                  (when (buffer-live-p panel) (kill-buffer panel)))))))
 
-(ert-deftest md-property-untyped-targets-are-notes-and-headings ()
+(ert-deftest md-property-targets-list-notes-and-headings-first ()
   (md-property-tests--each
    (list (cons "a.md" "# A\n")
          (cons "b.md" (concat "# Head <!-- md-block:mb-" (make-string 32 ?1) " -->\n\n"
@@ -296,13 +296,18 @@
           (para (concat "[Para](md-block:mb-" (make-string 32 ?2) ")"))
           (links (lambda (&rest args)
                    (mapcar #'cdr (apply #'md-property-targets store note spec args)))))
-     ;; With an ID on every block, paragraphs and items would bury the rest.
-     (should (= 3 (length (funcall links))))
-     (should-not (member para (funcall links)))
-     (should (member para (funcall links t)))
-     (should (= 5 (length (funcall links t))))
-     ;; A target that the property already has stays a choice.
-     (should (member para (funcall links nil (list para)))))))
+     ;; Every block with an ID is a choice, and notes and headings
+     ;; come before the paragraphs and items that would bury them.
+     (should (equal (mapcar (lambda (choice)
+                              (get-text-property 0 'md-group (car choice)))
+                            (md-property-targets store note spec))
+                    '("Notes" "Notes" "Headings" "Blocks" "Blocks")))
+     (should (member para (funcall links)))
+     (let ((table (md-property--target-table
+                   (md-property-targets store note spec))))
+       (should (eq 'identity (alist-get 'display-sort-function
+                                        (cdr (funcall table "" nil 'metadata)))))
+       (should (= 5 (length (all-completions "" table))))))))
 
 (ert-deftest md-property-relations-scope-subtypes-and-reverse ()
   (md-property-tests--each
@@ -321,7 +326,9 @@
      (should (member "[作家](a%20b.md)" (mapcar #'cdr choices)))
      (should-not (buffer-modified-p (md-block-tests--buffer "a b.md")))
      (cl-letf (((symbol-function 'completing-read)
-                (lambda (_ collection &rest _) (car (rassoc "[作家](a%20b.md)" collection)))))
+                (lambda (_ collection &rest _)
+                  (seq-find (lambda (label) (string-prefix-p "作家" label))
+                            (all-completions "" collection)))))
        (md-property-edit book store "作者"))
      (should (string-search "[作家](a%20b.md)" (buffer-string)))
      (should (equal (md-block-tests--disk "a.md") "---\ntype: Book\n---\n# A\n"))

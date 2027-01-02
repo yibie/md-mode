@@ -261,6 +261,12 @@
           (should (= 2 (length cards)))
           (dolist (card cards)
             (should-not (string-search "md-block" card))))
+        ;; Point cannot be in the link that the embed replaces, so the
+        ;; embed is found from anywhere on its line.
+        (goto-char (overlay-end (cl-find-if (lambda (o) (overlay-get o 'md-embed-id))
+                                            (overlays-in (point-min) (point-max)))))
+        (should (md-embed-at-point))
+        (should (assq 'md-embed (md-action-targets)))
         (md-mode-show-source)
         (md-block-backlinks-mode -1)
         (goto-char (point-min))

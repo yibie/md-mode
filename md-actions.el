@@ -29,6 +29,7 @@
 (declare-function md-graph-targets "md-graph" ())
 (declare-function textui-tiles-selected "textui-tiles" ())
 (declare-function md-daily--file-time "md-daily" ())
+(declare-function md-embed-at-point "md-embed" ())
 
 (defcustom md-action-extra-commands nil
   "Extra interactive commands to offer for each object type.
@@ -162,7 +163,7 @@ is an interactive command.  Titles serve only as human-readable labels."
                                 '(("Open view" md-view-open)
                                   ("Refresh view" md-view-refresh)))
             targets))
-    (when (and reading (get-char-property (point) 'md-embed-id))
+    (when (and reading (fboundp 'md-embed-at-point) (md-embed-at-point))
       (push (md-actions--target 'md-embed "Embedded block"
                                 '(("Visit original" md-block-visit-embed)
                                   ("Edit original" md-block-edit-embed)

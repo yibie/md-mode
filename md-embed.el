@@ -271,12 +271,17 @@ Each line starts at COLUMN, under the text of a list item."
                    "Unresolved embed; refresh with \\[md-block-refresh-backlinks]")))
     (md-backlinks--visit block)))
 
+(defun md-embed-at-point ()
+  "Return the overlay of the rendered embed on the line at point, or nil.
+The link that the embed replaces is not shown, so point is never in it."
+  (cl-find-if (lambda (o) (overlay-get o 'md-embed-id))
+              (overlays-in (pos-bol) (min (point-max) (1+ (pos-eol))))))
+
 ;;;###autoload
 (defun md-block-visit-embed ()
   "Visit the source of the rendered block at point."
   (interactive)
-  (if-let* ((overlay (cl-find-if (lambda (o) (overlay-get o 'md-embed-id))
-                                 (overlays-at (point)))))
+  (if-let* ((overlay (md-embed-at-point)))
       (md-embed--visit overlay)
     (user-error "No rendered embed at point")))
 
