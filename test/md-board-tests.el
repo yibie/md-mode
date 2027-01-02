@@ -24,6 +24,8 @@ of whether the canvas is installed and which ERT test ran first."
                       "-L" (file-name-directory (locate-library "md-board"))
                       "-L" (file-name-directory (locate-library "textui"))
                       "-L" (file-name-directory (locate-library "excali-board-object"))
+                      "-L" (file-name-directory (locate-library "embark"))
+                      "-L" (file-name-directory (locate-library "compat"))
                       "-l" "excali-board" "-l" (symbol-file 'md-board-tests--isolated 'defun)
                       "--eval" (format "(ert-run-tests-batch-and-exit '%S)" name)))
       (ert-fail (buffer-string)))))
@@ -41,15 +43,15 @@ of whether the canvas is installed and which ERT test ran first."
   "Run BODY with a disposable local index and visiting drafts."
   (declare (indent 0) (debug t))
   `(let* ((dir (file-truename (make-temp-file "md-board-" t)))
-          (md-block-directory (expand-file-name "notes/" dir))
+          (md-notes-directory (expand-file-name "notes/" dir))
           (md-store-cache-directory (expand-file-name "cache/" dir))
           (md-store-background nil)
           (create-lockfiles nil)
-          (a (expand-file-name "garden.md" md-block-directory))
-          (b (expand-file-name "rain.md" md-block-directory))
+          (a (expand-file-name "garden.md" md-notes-directory))
+          (b (expand-file-name "rain.md" md-notes-directory))
           (id md-board-tests--id)
           (source (format "# Rain\n\nWater <!-- md-block:%s -->\n" id)))
-     (make-directory md-block-directory)
+     (make-directory md-notes-directory)
      (with-temp-file a (insert "# Garden\n\nCollect:: [rain](md-block:" id ")\n"))
      (with-temp-file b (insert source))
      (unwind-protect
@@ -123,11 +125,7 @@ of whether the canvas is installed and which ERT test ran first."
        (should-not (buffer-modified-p water))
        (with-current-buffer garden
          (goto-char (point-min))
-         (cl-letf (((symbol-function 'yes-or-no-p) #'ignore))
-           (should-error (md-board-add-block board) :type 'user-error))
-         (should-not (buffer-modified-p))
-         (cl-letf (((symbol-function 'yes-or-no-p) (lambda (_) t)))
-           (md-board-add-block board)))
+         (md-board-add-block board))
        (should (buffer-modified-p garden))
        (should (equal (alist-get 'scope (car (excali-board-object-selection))) "block"))
        (should-not (string-search "<!--" (with-temp-buffer
@@ -393,7 +391,7 @@ of whether the canvas is installed and which ERT test ran first."
 (md-board-tests--native-test md-board-relation-linked-note-path-and-selection
   (require 'md-store-map)
   (md-board-tests--with
-    (let* ((path (expand-file-name "雨 水/林间 草地.md" md-block-directory))
+    (let* ((path (expand-file-name "雨 水/林间 草地.md" md-notes-directory))
            (name "这个属性名足够长以至于普通的上下文片段会错误地截掉前面的文字产生另一种关系"))
       (make-directory (file-name-directory path))
       (with-temp-file path (insert "# 庭院\n"))

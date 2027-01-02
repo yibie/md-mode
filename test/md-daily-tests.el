@@ -15,7 +15,7 @@
 (defmacro md-daily-tests--with-workspace (&rest body)
   "Run BODY in an empty workspace with the default daily note options."
   (declare (indent 0) (debug t))
-  `(let* ((md-block-directory
+  `(let* ((md-notes-directory
            (file-name-as-directory (make-temp-file "md-daily-" t)))
           (md-daily-directory "daily")
           (md-daily-date-format "%Y-%m-%d")
@@ -24,10 +24,10 @@
          (save-window-excursion ,@body)
        (dolist (buffer (buffer-list))
          (when-let* ((file (buffer-file-name buffer))
-                     ((file-in-directory-p file md-block-directory)))
+                     ((file-in-directory-p file md-notes-directory)))
            (with-current-buffer buffer (set-buffer-modified-p nil))
            (kill-buffer buffer)))
-       (delete-directory md-block-directory t))))
+       (delete-directory md-notes-directory t))))
 
 (defun md-daily-tests--day (day)
   "Return the time at noon of DAY of March 2031."
@@ -35,7 +35,7 @@
 
 (defun md-daily-tests--write (name text)
   "Write TEXT to the note NAME of the workspace."
-  (let ((file (expand-file-name name md-block-directory)))
+  (let ((file (expand-file-name name md-notes-directory)))
     (make-directory (file-name-directory file) t)
     (write-region text nil file nil 'silent)))
 
@@ -43,11 +43,11 @@
   (md-daily-tests--with-workspace
     (md-daily-today (md-daily-tests--day 5))
     (should (equal (file-relative-name buffer-file-name
-                                       (file-truename md-block-directory))
+                                       (file-truename md-notes-directory))
                    "daily/2031-03-05.md"))
     (should (equal (buffer-string) "# 2031-03-05\n\n"))
     (should (buffer-modified-p))
-    (should-not (file-exists-p (expand-file-name "daily" md-block-directory)))
+    (should-not (file-exists-p (expand-file-name "daily" md-notes-directory)))
     (save-buffer)
     (should (file-exists-p buffer-file-name))))
 
@@ -62,7 +62,8 @@
   (md-daily-tests--with-workspace
     (md-daily-tests--write
      "templates/day.md"
-     "# {{title}}\n{{date}} {{time}} {{date:YYYY/M/D}} {{date:Qo}} {{other}}\n")
+     (concat "# {{title}} <!-- md-block:mb-" (make-string 32 ?0) " -->\n"
+             "{{date}} {{time}} {{date:YYYY/M/D}} {{date:Qo}} {{other}}\n"))
     (let ((md-daily-template "templates/day.md"))
       (md-daily-today (md-daily-tests--day 5))
       (should (equal (buffer-string)
@@ -90,11 +91,11 @@
 (ert-deftest md-daily-inserts-a-link-that-starts-the-note ()
   (md-daily-tests--with-workspace
     (md-daily-tests--write "start.md" "# Start\n\n")
-    (find-file (expand-file-name "start.md" md-block-directory))
+    (find-file (expand-file-name "start.md" md-notes-directory))
     (goto-char (point-max))
     (md-daily-insert-link (md-daily-tests--day 5))
     (should (string-suffix-p "[[2031-03-05]]" (buffer-string)))
-    (should-not (file-exists-p (expand-file-name "daily" md-block-directory)))
+    (should-not (file-exists-p (expand-file-name "daily" md-notes-directory)))
     (should (md-daily-open-name "2031-03-05"))
     (should (equal (file-name-base buffer-file-name) "2031-03-05"))
     (should (equal (buffer-string) "# 2031-03-05\n\n"))
@@ -108,7 +109,7 @@
                            "---\ntags: [a]\n---\n\nsecond *day*\n")
     (md-daily-tests--write "daily/2031-03-03.md" "# 2031-03-03\n\nsaved\n")
     (md-daily-tests--write "daily/notes.md" "not a day\n")
-    (find-file (expand-file-name "daily/2031-03-03.md" md-block-directory))
+    (find-file (expand-file-name "daily/2031-03-03.md" md-notes-directory))
     (erase-buffer)
     (insert "# 2031-03-03\n\nunsaved text\n")
     (let ((md-daily-view-days 2))
@@ -160,7 +161,7 @@
     (let ((md-daily-directory "/tmp"))
       (should-error (md-daily-today (md-daily-tests--day 5))
                     :type 'user-error)))
-  (let ((md-block-directory nil))
+  (let ((md-notes-directory nil))
     (should-error (md-daily-today) :type 'user-error)))
 
 (provide 'md-daily-tests)

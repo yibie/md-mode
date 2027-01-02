@@ -180,41 +180,73 @@ A wiki link leads wherever STORE resolves its name."
     (gethash key targets)))
 
 (defun md-property-targets (store object spec)
-  "Return unique label/link pairs for OBJECT's typed SPEC in STORE.
-Unmarked blocks require explicit ID creation with `md-block-add-id' first."
+  "Return label/link pairs for OBJECT's typed SPEC in STORE.
+Notes come first, then headings, then other blocks that have an ID,
+each in the order of the notes.  A label has its group as the text
+property `md-group'."
   (let* ((schemas (md-property-schemas store))
          (directory (file-name-directory (plist-get object :file)))
          (targets (md-property--destinations (md-store-objects store)))
-         choices)
+         ;; Most blocks share a file with many others.
+         (paths (make-hash-table :test #'equal))
+         notes headings blocks)
     (maphash
      (lambda (_ row)
        (when (md-property-target-matches-p row spec schemas)
          (let* ((file (plist-get row :file))
-                (relative (file-relative-name file directory))
+                (path (or (gethash file paths)
+                          (puthash file
+                                   (let ((relative (file-relative-name file directory)))
+                                     (cons relative
+                                           (mapconcat #'url-hexify-string
+                                                      (split-string relative "/") "/")))
+                                   paths)))
                 (name (replace-regexp-in-string "[][;\\\\]" " " (plist-get row :label)))
-                (url (if-let* ((id (plist-get row :id))) (concat "md-block:" id)
-                       (mapconcat #'url-hexify-string (split-string relative "/") "/"))))
-           (unless (string-search ";" relative)
-             (push (cons (format "%s  ·  %s  [%d]" name relative (plist-get row :position))
-                         (format "[%s](%s)" name url))
-                   choices)))))
+                (id (plist-get row :id))
+                (kind (plist-get row :kind)))
+           (unless (string-search ";" (car path))
+             (let ((choice
+                    (cons (propertize
+                           (concat name "  ·  " (car path) "  ["
+                                   (number-to-string (plist-get row :position)) "]")
+                           'md-group (pcase kind ('note "Notes") ('heading "Headings")
+                                       (_ "Blocks")))
+                          (concat "[" name "](" (if id (concat "md-block:" id) (cdr path))
+                                  ")"))))
+               (pcase kind
+                 ('note (push choice notes))
+                 ('heading (push choice headings))
+                 (_ (push choice blocks))))))))
      targets)
-    (sort choices (lambda (a b) (string< (car a) (car b))))))
+    (nconc (nreverse notes) (nreverse headings) (nreverse blocks))))
+
+(defun md-property--target-table (choices)
+  "Return a completion table of CHOICES in their order, with their groups."
+  (lambda (string predicate action)
+    (if (eq action 'metadata)
+        `(metadata (display-sort-function . identity)
+                   (cycle-sort-function . identity)
+                   (group-function
+                    . ,(lambda (candidate transform)
+                         (if transform candidate
+                           (get-text-property 0 'md-group candidate)))))
+      (complete-with-action action choices string predicate))))
 
 (defun md-property-read-target (store object spec old)
   "Select typed links from STORE for OBJECT, respecting SPEC and OLD."
   (let* ((choices (md-property-targets store object spec))
+         (table (md-property--target-table choices))
          (multiple (eq (plist-get spec :kind) 'nodes))
          (crm-separator " *; *")
          (defaults (delq nil (mapcar (lambda (s) (car (rassoc s choices)))
                                      (md-property-values old)))))
     (unless choices
-      (user-error "No matching note or marked block; use C-c b i to mark a target"))
+      (user-error "No matching note or block that has an ID"))
     (let* ((selection (if multiple
                           (completing-read-multiple
-                           "Targets (; separated): " choices nil t
+                           "Targets (; separated): " table nil t
                            (when defaults (string-join defaults "; ")))
-                        (list (completing-read "Target: " choices nil t nil nil (car defaults)))))
+                        (list (completing-read "Target: " table nil t nil nil (car defaults)))))
            (links (mapcar (lambda (label) (or (cdr (assoc label choices))
                                               (user-error "Unknown target: %s" label)))
                           selection)))
@@ -280,7 +312,7 @@ With OUTGOING, show destinations instead of incoming sources."
          (buffer (md-notes--view-buffer "*MD Property Check*" #'special-mode)))
     (with-current-buffer buffer
       (special-mode)
-      (setq-local default-directory root md-block-directory root)
+      (setq-local default-directory root md-notes-directory root)
       (let ((inhibit-read-only t))
         (erase-buffer)
         (md-notes--section "Incompatible property values" rows)

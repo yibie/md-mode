@@ -125,6 +125,15 @@
     (list :file file :id (plist-get block :id)
           :digest (secure-hash 'sha256 candidate) :body (plist-get parts :body))))
 
+(defun md-embed-edit--restore-site (preview)
+  "Show again the embed that the draft overlay PREVIEW stands in for."
+  (when-let* ((host (overlay-buffer preview)))
+    (with-current-buffer host
+      (dolist (site (overlays-in (overlay-start preview)
+                                 (overlay-end preview)))
+        (when-let* ((card (overlay-get site 'md-embed-card)))
+          (overlay-put site 'after-string card))))))
+
 (defun md-embed-edit--detach ()
   "Remove any live draft overlay before the host switches views."
   (when (buffer-live-p md-embed-edit--draft)
@@ -132,6 +141,7 @@
       (with-current-buffer md-embed-edit--draft
         (when (and md-embed-edit--preview
                    (eq host (overlay-buffer md-embed-edit--preview)))
+          (md-embed-edit--restore-site md-embed-edit--preview)
           (delete-overlay md-embed-edit--preview)))))
   (remove-hook 'md-block-backlinks-mode-hook #'md-embed-edit--detach t)
   (remove-hook 'change-major-mode-hook #'md-embed-edit--detach t)
@@ -139,7 +149,9 @@
 
 (defun md-embed-edit--cleanup ()
   "Release only this draft's preview and host registration."
-  (when md-embed-edit--preview (delete-overlay md-embed-edit--preview))
+  (when md-embed-edit--preview
+    (md-embed-edit--restore-site md-embed-edit--preview)
+    (delete-overlay md-embed-edit--preview))
   (let ((host (plist-get md-embed-edit--session :host))
         (draft (current-buffer)))
     (when (buffer-live-p host)
@@ -152,11 +164,13 @@
   "Mirror the current draft in the host without parsing or scanning notes."
   (when (and md-embed-edit--preview (overlay-buffer md-embed-edit--preview))
     (let ((block (plist-get md-embed-edit--session :block)))
-      (overlay-put md-embed-edit--preview 'display
+      (overlay-put md-embed-edit--preview 'after-string
                    (md-embed--card
                     (list :name (plist-get block :name) :heading "Draft"
                           :text (buffer-substring-no-properties
-                                 1 (min (point-max) 2401))))))))
+                                 1 (min (point-max) 2401)))
+                    (overlay-get md-embed-edit--preview
+                                 'md-embed-column))))))
 
 (defun md-embed-edit-cancel ()
   "Close this embedded draft without modifying either note."
@@ -184,7 +198,9 @@
                                                 (point-min) (point-max)))))
       (with-current-buffer host (setq md-embed-edit--last record)))
     (md-embed-edit-cancel)
-    (message "Applied to %s (unsaved); C-c b S to undo" (plist-get block :name))))
+    (message (substitute-command-keys
+              "Applied to %s (unsaved); \\[md-block-undo-embed-edit] to undo")
+             (plist-get block :name))))
 
 (defvar-keymap md-embed-edit-mode-map
   :doc "Keys for a live embedded block draft."
@@ -204,8 +220,7 @@
   (interactive)
   (when (buffer-live-p md-embed-edit--draft)
     (user-error "An embedded edit is already open for this note"))
-  (let* ((site (cl-find-if (lambda (o) (overlay-get o 'md-embed-id))
-                           (overlays-at (point))))
+  (let* ((site (md-embed-at-point))
          (block (and site (overlay-get site 'md-embed-block))))
     (unless (consp block) (user-error "Place point on a resolved rendered embed"))
     (let* ((host (current-buffer))
@@ -214,6 +229,11 @@
            (draft (generate-new-buffer (format "*Edit %s*" (plist-get block :name))))
            (preview (make-overlay (overlay-start site) (overlay-end site))))
       (overlay-put preview 'priority 200)
+      (overlay-put preview 'display "")
+      (overlay-put preview 'md-embed-column
+                   (or (overlay-get site 'md-embed-column) 0))
+      ;; The draft shows in place of the embed until it is painted again.
+      (overlay-put site 'after-string nil)
       (overlay-put preview 'face '(:inherit default :underline nil))
       (setq md-embed-edit--draft draft)
       (add-hook 'md-block-backlinks-mode-hook #'md-embed-edit--detach nil t)
@@ -221,7 +241,7 @@
       (add-hook 'md-block-ids-updated-hook #'md-embed-edit--detach nil t)
       (with-current-buffer draft
         (md-embed-edit-mode)
-        (setq-local md-block-directory root
+        (setq-local md-notes-directory root
                     md-embed-edit--preview preview
                     md-embed-edit--session
                     (list :host host :root root :host-file (buffer-file-name host)

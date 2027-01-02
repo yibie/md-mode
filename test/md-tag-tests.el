@@ -212,7 +212,7 @@
    (goto-char (point-min))
    (search-forward "#工作/开发/编")
    (should (eq (key-binding (kbd "C-c C-o")) #'md-tag-open-at-point))
-   (should (eq (key-binding (kbd "C-c b #")) #'md-tag-find))
+   (should (commandp #'md-tag-find))
    (save-window-excursion
      (let ((table (md-tag-open-at-point)))
        (unwind-protect
@@ -272,7 +272,7 @@
      (goto-char (point-max))
      (forward-char -1)
      (should (member "工作/开发" (nth 2 (md-tag-completion-at-point))))
-     (let ((md-block-directory (expand-file-name "other" root)))
+     (let ((md-notes-directory (expand-file-name "other" root)))
        (md-property-inline-refresh)
        (should-not (md-tag-completion-at-point))
        (search-backward "开发")

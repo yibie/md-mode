@@ -37,7 +37,8 @@
    (search-forward "开发")
    (cl-letf (((symbol-function 'md-store-sync)
               (lambda (&rest _) (ert-fail "Unexpected scan"))))
-     (should (equal '(md-tag md-task md-note) (mapcar #'car (md-action-targets))))
+     (should (equal '(md-tag md-task md-block md-note md-workspace)
+                    (mapcar #'car (md-action-targets))))
      (should (equal "#工作/开发/编辑器" (cadar (md-action-targets))))
      (let ((last-command-event ?d) field)
        (cl-letf (((symbol-function 'md-task-set-field)
@@ -66,6 +67,31 @@
         (should (equal "b.md" (car kill-ring)))
         (search-forward "exam")
         (should-not (assq 'md-link (md-action-targets)))))))
+
+;; Commands that once had a key after the prefix key.
+(defconst md-actions-tests--former-keys
+  '(md-block-add-id md-block-backlinks-mode md-block-copy
+      md-block-edit-embed md-block-insert-embed md-block-insert-link
+      md-block-jump md-block-mark md-block-move-to
+      md-block-recover md-block-refresh-backlinks md-block-show-backlinks
+      md-block-toggle-backlinks md-block-toggle-ids md-block-undo-embed-edit
+      md-block-undo-move md-block-visit-backlink md-daily-next
+      md-daily-previous md-daily-today md-daily-view
+      md-notes-database md-notes-graph md-notes-kanban
+      md-notes-new md-notes-references md-notes-search
+      md-notes-set-property md-notes-switch md-property-database
+      md-property-panel md-tag-find md-task-agenda
+      md-task-calendar md-task-list md-view-insert))
+
+(ert-deftest md-actions-offer-every-command-that-lost-its-key ()
+  (with-temp-buffer
+    (insert-file-contents (locate-library "md-actions.el"))
+    (let ((source (buffer-string)))
+      (dolist (command md-actions-tests--former-keys)
+        (should (or (where-is-internal command md-mode-map t)
+                    (string-match-p
+                     (concat " " (regexp-quote (symbol-name command)) "[ )]")
+                     source)))))))
 
 (ert-deftest md-actions-stale-target-rejected ()
   (with-temp-buffer
@@ -124,14 +150,58 @@
     (should-not (md-embark-targets))
     (should-error (md-act) :type 'user-error)
     (md-mode)
-    (dolist (command '(md-act md-embark-mode md-typst-preview md-export-typst
+    (dolist (command '(md-embark-mode md-typst-preview md-export-typst
                               md-export-typst-pdf))
       (should-not (where-is-internal command md-mode-map t)))
     (let ((md-action-extra-commands '((md-note beginning-of-buffer))))
       (should (assoc "beginning-of-buffer" (nth 2 (assq 'md-note (md-action-targets))))))))
 
+(ert-deftest md-actions-embark-keys-run-at-point-and-are-removed ()
+  (let ((embark-keymap-alist nil)
+        (embark-target-injection-hooks nil)
+        (embark-default-action-overrides nil)
+        (embark-target-finders nil)
+        (md-embark-mode nil)
+        (md-actions--installed nil)
+        (md-actions--owns-finder nil))
+    (md-embark-mode 1)
+    (unwind-protect
+        (save-window-excursion
+         (with-temp-buffer
+          (insert "- [ ] Write\n")
+          (md-mode)
+          (goto-char 3)
+          (should (equal (alist-get 'md-task embark-keymap-alist)
+                         '(md-embark-task-map)))
+          (should (memq 'embark--ignore-target
+                        (alist-get 'md-block-move-to
+                                   embark-target-injection-hooks)))
+          (switch-to-buffer (current-buffer))
+          (let ((embark-indicators nil)
+                (embark-prompter (lambda (map _update)
+                                   (keymap-lookup map "t"))))
+            (embark-act))
+          (should (string-prefix-p "- [x]" (buffer-string)))
+          ;; The whole address is copied, however long it is.
+          (let ((url (concat "https://example.invalid/" (make-string 80 ?a))))
+            (erase-buffer)
+            (insert "[site](" url ")\n")
+            (goto-char 3)
+            (let ((embark-indicators nil)
+                  (embark-prompter (lambda (map _update)
+                                     (keymap-lookup map "w"))))
+              (embark-act))
+            (should (equal (current-kill 0) url)))
+          (dolist (command md-actions-tests--former-keys)
+            ;; A task field has one command for each field, and copying
+            ;; a link to a block gives the block its ID.
+            (should (or (memq command (md-actions--commands))
+                        (memq command '(md-task-set-field md-block-add-id)))))))
+      (md-embark-mode -1))
+    (should-not embark-keymap-alist)
+    (should-not embark-target-injection-hooks)))
+
 (ert-deftest md-actions-embark-real-default-and-cycle ()
-  (skip-unless (require 'embark nil t))
   (let* ((original '((md-link . ignore)))
          (embark-default-action-overrides original)
          (embark-target-finders nil)

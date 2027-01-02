@@ -743,7 +743,7 @@ FIELD is a (KEY . VALUE) pair.  Nil disables that test."
     (when shared (md-graph--check))
     (pop-to-buffer-same-window (md-notes--view-buffer name mode))
     (funcall mode)
-    (setq-local default-directory root md-block-directory root
+    (setq-local default-directory root md-notes-directory root
                 md-graph--level level md-graph--focus file md-graph--filters anchor)
     (if shared
         (progn

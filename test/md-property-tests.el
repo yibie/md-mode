@@ -185,7 +185,7 @@
        (funcall (plist-get props :exit-function) "状态" 'finished))
      (should (equal (buffer-string) "# 书\n状态:: \n"))
      (should (equal (nth 2 (md-property-completion-at-point)) '("在读")))
-     (let ((md-block-directory "/different/"))
+     (let ((md-notes-directory "/different/"))
        (should-not (md-property-completion-at-point)))
      (insert "新值")
      (should (equal (buffer-string) "# 书\n状态:: 新值\n")))))
@@ -283,6 +283,32 @@
                                        (should (string-search "作者:: 新作者" (md-block--source)))))
                                  (when (buffer-live-p panel) (kill-buffer panel)))))))
 
+(ert-deftest md-property-targets-list-notes-and-headings-first ()
+  (md-property-tests--each
+   (list (cons "a.md" "# A\n")
+         (cons "b.md" (concat "# Head <!-- md-block:mb-" (make-string 32 ?1) " -->\n\n"
+                              "Para <!-- md-block:mb-" (make-string 32 ?2) " -->\n\n"
+                              "- Item <!-- md-block:mb-" (make-string 32 ?3) " -->\n")))
+   (let* ((store (md-store-sync))
+          (note (seq-find (lambda (r) (string-suffix-p "a.md" (plist-get r :file)))
+                          (md-store-objects store)))
+          (spec '(:kind node))
+          (para (concat "[Para](md-block:mb-" (make-string 32 ?2) ")"))
+          (links (lambda (&rest args)
+                   (mapcar #'cdr (apply #'md-property-targets store note spec args)))))
+     ;; Every block with an ID is a choice, and notes and headings
+     ;; come before the paragraphs and items that would bury them.
+     (should (equal (mapcar (lambda (choice)
+                              (get-text-property 0 'md-group (car choice)))
+                            (md-property-targets store note spec))
+                    '("Notes" "Notes" "Headings" "Blocks" "Blocks")))
+     (should (member para (funcall links)))
+     (let ((table (md-property--target-table
+                   (md-property-targets store note spec))))
+       (should (eq 'identity (alist-get 'display-sort-function
+                                        (cdr (funcall table "" nil 'metadata)))))
+       (should (= 5 (length (all-completions "" table))))))))
+
 (ert-deftest md-property-relations-scope-subtypes-and-reverse ()
   (md-property-tests--each
    (list (cons "a.md" "---\ntype: Book\n---\n# A\n")
@@ -300,7 +326,9 @@
      (should (member "[作家](a%20b.md)" (mapcar #'cdr choices)))
      (should-not (buffer-modified-p (md-block-tests--buffer "a b.md")))
      (cl-letf (((symbol-function 'completing-read)
-                (lambda (_ collection &rest _) (car (rassoc "[作家](a%20b.md)" collection)))))
+                (lambda (_ collection &rest _)
+                  (seq-find (lambda (label) (string-prefix-p "作家" label))
+                            (all-completions "" collection)))))
        (md-property-edit book store "作者"))
      (should (string-search "[作家](a%20b.md)" (buffer-string)))
      (should (equal (md-block-tests--disk "a.md") "---\ntype: Book\n---\n# A\n"))
@@ -579,7 +607,7 @@
                            (md-property-inline--reveal)
                            (search-forward "状态")
                            (should (get-char-property (point) 'display))
-                           (let ((md-block-directory (expand-file-name "other" root)))
+                           (let ((md-notes-directory (expand-file-name "other" root)))
                              (md-property-inline-refresh)
                              (should-not (get-char-property (point) 'display)))))
 

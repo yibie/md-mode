@@ -1,9 +1,11 @@
 # Local Markdown workspace
 
-`C-c /` opens a searchable command menu. A plain slash inserts normally.
+With `md-embark-mode`, `embark-act` offers the actions on what is at point,
+the note and the notes folder; see
+[Actions with Embark](embark.md). A plain slash inserts normally.
 Immediately after `/` at the end of a checkbox task title, `TAB` offers
 [task fields](properties.md#inline-task-controls).
-The workspace is opt-in. Set `md-block-directory` to the directory containing
+The workspace is opt-in. Set `md-notes-directory` to the directory containing
 your local Markdown notes, never to a home directory or a filesystem root.
 Only regular `.md` notes underneath that directory participate. Nested
 directories are included. As in Obsidian, names that start with a dot, such as
@@ -24,10 +26,10 @@ temporary directory, not in your current notes.
 
 ```elisp
 (require 'md-block)
-(setq md-block-directory (file-truename (make-temp-file "md-workspace-" t))
+(setq md-notes-directory (file-truename (make-temp-file "md-workspace-" t))
       md-render-wrap-lines t)
 (let ((id "mb-0123456789abcdef0123456789abcdef")
-      (default-directory (file-name-as-directory md-block-directory)))
+      (default-directory (file-name-as-directory md-notes-directory)))
   (write-region
    (concat "---\nstatus: draft\npriority: 2\n---\n\n# Harbour\n\n"
            "The first ferry left at dawn. <!-- md-block:" id " -->\n")
@@ -41,36 +43,47 @@ temporary directory, not in your current notes.
 (md-mode-render)
 ```
 
-When the reference appears, place point on the excerpt. Press `C-c b s`,
+When the reference appears, place point on the excerpt. Press **Edit original** in `embark-act`,
 edit the draft, and press `C-c C-c`. The journal updates without acquiring a
-second copy of the text. Press `C-c b S` to undo. Click the excerpt to visit
-the harbour note. Use `C-c b B` there to see its incoming count. Try `C-c b G`
-for the graph and `C-c b d` for the table. Close this trial instance when done.
+second copy of the text. Press **Undo the last edit** in `embark-act` to undo. Click the excerpt to visit
+the harbour note. Use **Toggle visual backlinks** in `embark-act` there to see its incoming count. Try **Local graph** in `embark-act`
+for the graph and **Database** in `embark-act` for the table. Close this trial instance when done.
 
 ## Write and navigate
 
-The following keys follow the `C-c b` prefix and are case-sensitive.
+The single keys in this table follow the prefix you set in
+`md-mode-command-prefix`; none is bound otherwise. For the five used many
+times a day, `(setopt md-mode-command-prefix "C-c n")` gives `C-c n .` today,
+`n` new, `f` switch, `/` search and `l` link to a block. The other rows are
+actions to choose in `embark-act`.
 
-| Key | Command | What it does |
+| Key or action | Command | What it does |
 | --- | --- | --- |
+| `.` | `md-daily-today` | Open today's [daily note](daily-notes.md), starting a draft when there is none. |
+| **Earlier day** / **Later day** | `md-daily-previous` / `md-daily-next` | Move to the nearest earlier or later daily note. |
+| **Recent daily notes** | `md-daily-view` | Browse recent daily notes in a read-only view. |
 | `n` | `md-notes-new` | Start an unsaved note with a heading at the root. |
 | `f` | `md-notes-switch` | Choose a relative path, including open drafts. |
 | `/` | `md-notes-search` | Find literal text, ignoring case, one hit per source line. |
-| `a` | `md-notes-references` | Show incoming references and outgoing destinations. |
-| `G` | `md-notes-graph` | Explore the current note's connections. |
-| `p` | `md-property-panel` | Inspect note or block fields. `C-u C-c b p` removes a note property. |
-| `P` | `md-notes-set-property` | Add or change a note property directly. |
-| `D` | `md-property-database` | Query effective properties of notes, headings, blocks or tasks. |
-| `t p` / `t s` / `t d` | `md-task-set-field` | Edit the current task's priority, planned day or deadline. |
-| `T` / `A` / `C` | `md-task-list` / `md-task-agenda` / `md-task-calendar` | Open tasks, agenda or month calendar. |
-| `K` | `md-notes-kanban` | Open a board grouped by a property. |
-| `d` | `md-notes-database` | Browse note properties. Prefix with `C-u` to choose a saved view. |
-| `m` / `w` / `x` | `md-block-mark` / `md-block-copy` / `md-block-move-to` | Select, copy without IDs or move a block. |
-| `l` / `E` | `md-block-insert-link` / `md-block-insert-embed` | Insert a link or standalone embed in source. |
-| `v` | `md-block-toggle-ids` | Show or hide IDs, task property lines and source link markup. Folded links expand at point. |
-| `B` / `g` | `md-block-backlinks-mode` / `md-block-refresh-backlinks` | Enable visual references in this buffer or refresh. |
-| `e` / `o` | `md-block-toggle-backlinks` / `md-block-visit-backlink` | Open an inline preview or choose a referring line. |
-| `s` / `S` | `md-block-edit-embed` / `md-block-undo-embed-edit` | Edit a referenced block or undo the last applied edit from this host. |
+| **References** | `md-notes-references` | Show incoming references and outgoing destinations. |
+| `M-x md-wiki-uncreated` | `md-wiki-uncreated` | List `[[names]]` without a note and [create them together](#wiki-links-and-names-not-created-yet). |
+| **Local graph** | `md-notes-graph` | Explore the current note's connections, one to three hops. |
+| `M-x md-notes-global-graph` | `md-notes-global-graph` | Browse topics, notes and blocks across the workspace. |
+| **Properties** | `md-property-panel` | Inspect note or block fields. `C-u M-x md-property-panel` removes a note property. |
+| **Set a note property** | `md-notes-set-property` | Add or change a note property directly. |
+| **Object properties** | `md-property-database` | Query effective properties of notes, headings, blocks or tasks. |
+| **Find tag** | `md-tag-find` | Browse a tag path and its descendants. |
+| **Set priority** / **Schedule** / **Set deadline** | `md-task-set-field` | Edit the current task's priority, planned day or deadline. |
+| **TODO list** / **Agenda** / **Calendar** | `md-task-list` / `md-task-agenda` / `md-task-calendar` | Open tasks, agenda or month calendar. In the agenda, `1` / `2` open the daily timeline / seven-day planner with TextUI. |
+| **Kanban** | `md-notes-kanban` | Open a board grouped by a property. |
+| **Database** | `md-notes-database` | Browse note properties. `C-u M-x md-notes-database` chooses a saved view. |
+| **Insert saved view** | `md-view-insert` | Insert a saved database view on an empty source line. |
+| **Select** / **Copy without IDs** / **Move** | `md-block-mark` / `md-block-copy` / `md-block-move-to` | Select, copy without IDs or move a block. |
+| `l` / **Insert embedded block** | `md-block-insert-link` / `md-block-insert-embed` | Insert a link or standalone embed in source. |
+| **Toggle block IDs** | `md-block-toggle-ids` | Show or hide IDs, task property lines and source link markup. Folded links expand at point. |
+| **Toggle visual backlinks** / **Backlinks: Refresh** | `md-block-backlinks-mode` / `md-block-refresh-backlinks` | Enable visual references in this buffer or refresh. |
+| **Expand or collapse** / **Visit a reference** | `md-block-toggle-backlinks` / `md-block-visit-backlink` | Open an inline preview or choose a referring line. |
+| **Edit original** / **Undo the last edit** | `md-block-edit-embed` / `md-block-undo-embed-edit` | Edit a referenced block or undo the last applied edit from this host. |
 
 Run `M-x md-notes-block-graph` to browse links between blocks across files,
 or `M-x md-graph-focus-block` for the block at point. Neither needs a key binding.
@@ -124,24 +137,24 @@ Differences: a bar in a table cell need not be escaped, links in inline footnote
 count, URLs in brackets are not names, links inside nested YAML do not count, and
 a property such as `author: [[Ann]]` is a link even without quotes.
 `![[name]]` counts as a link, and Rendered view
-[shows what it names](../README.md#syntax-shared-with-obsidian).
+[shows what it names](rendered-view.md#syntax-shared-with-obsidian).
 Uncreated names do not appear in graphs yet, and the previews of
 `md-block-backlinks-mode` and `md-block-show-backlinks` only find block links.
-Use `C-c b a` in the concept note for wiki links to its entries.
+Use **References** in `embark-act` in the concept note for wiki links to its entries.
 
 ## Edit an embedded block
 
-Only a standalone Markdown block link followed by ` <!-- md-embed -->`
-expands. Use `C-c b E` on an empty, separate paragraph to insert one.
-Enable `C-c b B` and enter the rendered view. The source stays a link;
+Only a Markdown block link followed by ` <!-- md-embed -->` that is a
+paragraph of its own or the whole text of a list item expands. Use **Insert embedded block** in `embark-act` on an empty, separate paragraph to insert one.
+Enable **Toggle visual backlinks** in `embark-act` and enter the rendered view. The source stays a link;
 expanding, editing and undoing do not paste the body into the host.
 
-1. Place point on the excerpt and press `C-c b s`. An editable draft opens
+1. Place point on the excerpt and press **Edit original** in `embark-act`. An editable draft opens
    below the note. Its preview updates in place as you type.
 2. `C-c C-k` cancels. `C-c C-c` applies the draft to the **original note's
    buffer**, not its file. Other enabled views refresh. Visit the original
    and save it normally when ready.
-3. `C-c b S` from the host reverses its most recent applied edit while the
+3. **Undo the last edit** in `embark-act` from the host reverses its most recent applied edit while the
    source still matches. Ordinary undo in the source buffer also works.
    The dedicated undo record is not persisted across restarts.
 
@@ -155,12 +168,12 @@ body. Embedded links do not expand recursively.
 Apply and undo verify the source file, the unique target and a digest of the
 **entire note**. Even a separate change elsewhere in that source may require
 reopening the draft. A conflict leaves the draft intact. Copy your proposed
-changes before canceling, refresh with `C-c b g` and reconcile in the source.
+changes before canceling, refresh with **Backlinks: Refresh** in `embark-act` and reconcile in the source.
 Draft previews are temporary, not an auto-save or recovery mechanism.
 
 ## Properties and database
 
-The standard database (`C-c b d`) keeps one row per note. For heading
+The standard database (**Database** in `embark-act`) keeps one row per note. For heading
 and block fields, type declarations, effective values, inline completion
 and tasks, see [Properties and tasks](properties.md). Note properties
 live at the very start of the file, for example:
@@ -223,7 +236,7 @@ The local Kanban preview needs the TextUI checkout containing
 installed automatically. Older TextUI checkouts can still use the table.
 
 Try three notes with `status: 01 Draft`, `status: 02 In review` and
-`status: 03 Done`. From a note, press `C-c b K` (`md-notes-kanban`) and
+`status: 03 Done`. From a note, press **Kanban** in `embark-act` (`md-notes-kanban`) and
 choose `status` or another property. From a table, press `K` to reuse its
 filters, sort, visible fields and grouping. A grouped table skips the
 property prompt. To reopen a saved setup, load its table view and press
@@ -295,7 +308,7 @@ snapshot. Neither grouping nor sorting edits Markdown.
 
 ### Named views
 
-For a reading list, start in the table with `C-c b d`. Press `F` twice:
+For a reading list, start in the table with **Database** in `embark-act`. Press `F` twice:
 choose `= / status / reading`, then `>= / rating / 4`. Press `s` and choose
 `·rating` twice to put the highest numeric ratings first. Press `C`, enter
 `·author,·rating`, then press `V` and name the view `Reading list`. Use
@@ -314,8 +327,8 @@ fields and values present in your notes.
   replacing a name asks for confirmation. Choose another name to save a copy.
 - `v` (`md-database-load-view`) opens a named view or resets the table with
   **All notes**. Switching discards temporary changes to the rules, never
-  edits to notes. From a note, use `C-u C-c b d` to choose before opening.
-  Plain `C-c b d` always opens the default table.
+  edits to notes. From a note, use `C-u M-x md-notes-database` to choose before opening.
+  Plain **Database** in `embark-act` always opens the default table.
 - `D` (`md-database-delete-view`) asks for confirmation, removes only the
   named definition and leaves the current table visible.
 
@@ -345,10 +358,10 @@ An `md-view` block **references a live query**, not a copy of its rows.
 A saved view stays in the local catalog. The note stores just its name and
 any inline options. Other Markdown readers see a fenced code block.
 
-1. Open the database with `C-c b d`. Choose filters, order and columns.
+1. Open the database with **Database** in `embark-act`. Choose filters, order and columns.
    Press `V` to save a view, for example `Reading`.
 2. In a workspace note, place point on an **empty source line**. Use
-   `C-c b V` (`md-view-insert`) or the command menu's **Insert — Saved
+   **Insert saved view** in `embark-act` (`md-view-insert`) or the command list's (`M-x md-notes-command-menu`) **Insert — Saved
    database view**. Choose `Reading`. This is an ordinary undoable edit.
 3. Press `C-c C-v` to switch to reading mode. The following fence becomes
    a read-only preview. Toggle back to edit the declaration.
@@ -658,7 +671,7 @@ field name, not a guessed or schema-validated relation. Other links use
 their kind (file, block reference or embed). Parallel links share an
 arrow. Long labels may be shortened; crowded edges may omit the label.
 
-**Local graph** (`C-c b G`, `md-notes-graph`). The current note anchors
+**Local graph** (in `embark-act`, `md-notes-graph`). The current note anchors
 the map. The diagram samples a connected subset of the current page
 according to window size, including links between visible neighbors.
 With a direction filter, arrows follow the selected paths only. Self-links
@@ -753,7 +766,7 @@ out-of-root or ambiguous targets never produce guessed jumps.
 
 ## Board relationships
 
-The [optional excali-mode bridge](../README.md#whiteboard-references-optional)
+The [optional excali-mode bridge](whiteboard.md)
 lets you turn a drawing into a Markdown property. It does not turn the
 graph into a drawing editor. Draw a single-headed arrow between two
 different Markdown reference cards, then select the arrow or its label.
@@ -814,7 +827,7 @@ element never deletes a Markdown field.
 The visual reference worker runs in a separate local Emacs. It reads effective
 note sources, including unsaved drafts, through a pipe and caches only the
 requested results. Saves and applied edits trigger coalesced updates.
-Use `C-c b g` after external edits, renames or uncommitted changes elsewhere.
+Use **Backlinks: Refresh** in `embark-act` after external edits, renames or uncommitted changes elsewhere.
 
 Switching notes enumerates filenames. Literal full-text search, editing
 guards, block lookup and the visual reference worker keep their own source

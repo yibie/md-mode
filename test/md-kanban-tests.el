@@ -143,7 +143,7 @@
 
 (ert-deftest md-kanban-new-draft-front-matter-roundtrip ()
   (md-block-tests--notes nil
-                         (let* ((file (expand-file-name "new.md" md-block-directory))
+                         (let* ((file (expand-file-name "new.md" md-notes-directory))
                                 (note (find-file-noselect file))
                                 (original "# Unsaved\n\nA paragraph without a final newline"))
                            (with-current-buffer note (insert original))

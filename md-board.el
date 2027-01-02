@@ -50,15 +50,15 @@
 
 (defun md-board--workspace ()
   "Return the configured canonical local workspace."
-  (unless (and md-block-directory (not (file-remote-p md-block-directory))
-               (file-directory-p md-block-directory))
-    (user-error "Set a local md-block-directory first"))
-  (file-name-as-directory (file-truename md-block-directory)))
+  (unless (and md-notes-directory (not (file-remote-p md-notes-directory))
+               (file-directory-p md-notes-directory))
+    (user-error "Set a local md-notes-directory first"))
+  (file-name-as-directory (file-truename md-notes-directory)))
 
 (defun md-board--store (&optional full)
   "Get this board's snapshot with an optional FULL disk check."
   (unless (and md-board-mode md-board--root) (user-error "Enable md-board-mode first"))
-  (let ((md-block-directory md-board--root))
+  (let ((md-notes-directory md-board--root))
     (unless (equal md-board--root (md-board--workspace))
       (user-error "Board workspace changed on disk"))
     (md-store-sync full)))
@@ -117,7 +117,7 @@
 
 (defun md-board--visit (ref)
   "Open REF at its current source position after verifying its revision."
-  (let* ((md-block-directory md-board--root)
+  (let* ((md-notes-directory md-board--root)
          (row (md-board--record (md-board--store t) ref))
          (buffer (md-notes-source-buffer row)))
     (pop-to-buffer buffer '((display-buffer-reuse-window display-buffer-pop-up-window)
@@ -219,7 +219,7 @@ Only references to the explicitly selected directory can resolve."
     (when (and md-board--root (not (equal root md-board--root)))
       (user-error "Target board belongs to a different workspace"))
     (unless md-board-mode
-      (let ((md-block-directory root)) (md-board-mode 1))))
+      (let ((md-notes-directory root)) (md-board-mode 1))))
   board)
 
 ;;;###autoload

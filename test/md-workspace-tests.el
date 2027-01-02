@@ -59,7 +59,7 @@
 
 (ert-deftest md-workspace-command-menu-does-not-hijack-slash ()
   (md-backlinks-tests--with "Note\n"
-    (should (eq (key-binding (kbd "C-c /")) 'md-notes-command-menu))
+    (should-not (key-binding (kbd "C-c /")))
     (should (eq (key-binding "/") 'self-insert-command))
     (cl-letf (((symbol-function 'completing-read)
                (lambda (_prompt choices &rest _)
@@ -141,7 +141,7 @@
     (cl-letf (((symbol-function 'md-block--files)
                (lambda (&rest _) (ert-fail "Draft edit scanned notes"))))
       (insert "New\n")
-      (should (string-search "New" (overlay-get md-embed-edit--preview 'display))))
+      (should (string-search "New" (overlay-get md-embed-edit--preview 'after-string))))
     (should (equal (with-current-buffer source (md-mode-source-string))
                    md-backlinks-tests--target))
     (md-embed-edit-apply)

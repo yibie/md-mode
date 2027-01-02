@@ -896,7 +896,7 @@ With a prefix argument CHOOSE, select a saved view before opening."
     (with-current-buffer buffer
       (md-database-mode)
       (let ((inhibit-read-only t)) (erase-buffer))
-      (setq-local md-block-directory root default-directory root)
+      (setq-local md-notes-directory root default-directory root)
       (when view (md-database--apply-view view))
       (md-database-refresh t))
     (pop-to-buffer-same-window buffer)))
@@ -910,7 +910,7 @@ With a prefix argument CHOOSE, select a saved view before opening."
         (buffer (generate-new-buffer "*MD Objects*")))
     (pop-to-buffer-same-window buffer)
     (md-database-mode)
-    (setq-local md-block-directory root default-directory root md-database--scope scope)
+    (setq-local md-notes-directory root default-directory root md-database--scope scope)
     (md-database-refresh t)))
 
 ;;;###autoload
@@ -928,7 +928,7 @@ Use a separate filtered table to preserve existing database filters."
         (buffer (generate-new-buffer (format "*MD Tag: #%s*" path))))
     (pop-to-buffer-same-window buffer)
     (md-database-mode)
-    (setq-local md-block-directory root default-directory root
+    (setq-local md-notes-directory root default-directory root
                 md-database--scope "objects"
                 md-database--conditions (list (list 'tag path)))
     (md-database-refresh t)

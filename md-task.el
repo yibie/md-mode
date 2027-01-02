@@ -361,7 +361,7 @@ Use TITLE instead of the source label if provided."
     (with-current-buffer buffer
       (md-task--mode)
       (let ((inhibit-read-only t)) (erase-buffer))
-      (setq-local md-block-directory root default-directory root md-task--view view md-task--date date)
+      (setq-local md-notes-directory root default-directory root md-task--view view md-task--date date)
       (goto-char (point-min))
       (md-notes--request #'md-task--refresh t))
     (pop-to-buffer-same-window buffer)

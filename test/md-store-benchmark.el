@@ -118,7 +118,7 @@
 (defun md-store-benchmark-run (count &optional baseline)
   "Measure COUNT new files; use BASELINE for the pre-index implementation."
   (let* ((root (file-truename (make-temp-file "md-store-measure-" t)))
-         (md-block-directory root)
+         (md-notes-directory root)
          (md-store--current nil)
          (md-store-background nil)
          (md-store-cache-directory (make-temp-file "md-benchmark-cache-" t))

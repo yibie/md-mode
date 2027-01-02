@@ -12,7 +12,7 @@
 (require 'md-mode)
 (require 'md-block-move nil t)
 
-(defvar md-block-directory)
+(defvar md-notes-directory)
 (defvar md-block-recovery-directory)
 (defvar md-block--last-transaction)
 (defvar md-store-cache-directory)
@@ -27,7 +27,7 @@
   (declare (indent 1) (debug (form body)))
   `(let* ((root (file-truename (make-temp-file "md-block-test-" t)))
           (default-directory (file-name-as-directory root))
-          (md-block-directory root)
+          (md-notes-directory root)
           (md-block-recovery-directory (expand-file-name "recovery" root))
           (user-emacs-directory (expand-file-name "emacs" root))
           ;; Keep the disk index outside the fixture and the user's cache.
@@ -61,7 +61,7 @@
 
 (defun md-block-tests--buffer (name)
   "Return the fixture buffer named NAME."
-  (get-file-buffer (expand-file-name name md-block-directory)))
+  (get-file-buffer (expand-file-name name md-notes-directory)))
 
 (defun md-block-tests--read-cache ()
   "Open the index file of the workspace, read-only where Emacs can."
@@ -71,7 +71,7 @@
 (defun md-block-tests--disk (name)
   "Read the fixture file NAME."
   (with-temp-buffer
-    (insert-file-contents (expand-file-name name md-block-directory))
+    (insert-file-contents (expand-file-name name md-notes-directory))
     (buffer-string)))
 
 (defun md-block-tests--move (source target &optional position)
@@ -374,13 +374,63 @@
                                (md-mode-show-source)
                                (should (equal (buffer-string) source)))))))
 
+(ert-deftest md-block-auto-id-marks-each-block-on-save ()
+  (md-block-tests--notes
+   '(("a.md" . "# Title\n\nBody\nmore\n\n- One\n  - Two\n- [ ] Task\n\n![](p.png)\n\nBreak  \nline\n\n```\ncode\n```\n\n$$\nx\n\ny\n$$\n\n%%\nhid\n\nden\n%%\n")
+     ("b.md" . "Beta\n"))
+   (with-current-buffer (md-block-tests--buffer "a.md")
+     (let ((md-block-auto-id t))
+       (goto-char (point-max))
+       (insert "\nLast\n")
+       (save-buffer)
+       (let ((text (md-block-tests--disk "a.md"))
+             (id " <!-- md-block:mb-[0-9a-f]\\{32\\} -->\n"))
+         (dolist (line '("# Title" "Body" "- One" "  - Two" "- \\[ \\] Task" "Last"))
+           (should (string-match-p (concat "^" line id) text)))
+         ;; A comment would change these lines, or is not wanted there.
+         (dolist (line '("more" "!\\[\\](p.png)" "Break  " "line" "code"
+                         "\\$\\$" "x" "y" "%%" "hid" "den"))
+           (should (string-match-p (concat "^" line "\n") text)))
+         (let ((ids (mapcar (lambda (entry) (plist-get entry :id))
+                            (md-block--entries "a.md" text))))
+           (should (= (length (delq nil (copy-sequence ids))) 6))
+           (should (= (length (delete-dups (delq nil ids))) 6))
+           (dolist (id ids) (when id (should (md-block-resolve id)))))
+         ;; A second save adds nothing.
+         (set-buffer-modified-p t)
+         (save-buffer)
+         (should (equal (md-block-tests--disk "a.md") text))
+         ;; An ID taken out by undoing comes back as it was, since a
+         ;; link may have been made to it.
+         (goto-char (point-min))
+         (search-forward "Body")
+         (delete-region (point) (pos-eol))
+         (should-not (equal (buffer-string) text))
+         (save-buffer)
+         (should (equal (md-block-tests--disk "a.md") text)))))
+   ;; Without the option, saving writes what was typed.
+   (with-current-buffer (md-block-tests--buffer "b.md")
+     (goto-char (point-max))
+     (insert "\nMore\n")
+     (save-buffer)
+     (should (equal (md-block-tests--disk "b.md") "Beta\n\nMore\n")))))
+
 (ert-deftest md-block-explicit-id-and-copy-without-identities ()
   (md-block-tests--notes '(("a.md" . "# Title\n\nBody\n"))
                          (with-current-buffer (md-block-tests--buffer "a.md")
                            (goto-char (point-min))
-                           (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) nil)))
-                             (should-error (md-block-add-id) :type 'user-error))
-                           (should-not (buffer-modified-p))
+                           (search-forward "Body")
+                           (cl-letf (((symbol-function 'yes-or-no-p)
+                                      (lambda (&rest _) (ert-fail "Must not ask"))))
+                             (md-block-copy-link)
+                             (let ((link (current-kill 0)))
+                               (should (string-match
+                                        "\\`\\[a\\](md-block:\\(mb-[0-9a-f]+\\))\\'" link))
+                               (should (md-block-resolve (match-string 1 link)))
+                               ;; A block that has an ID keeps it.
+                               (md-block-copy-link)
+                               (should (equal (current-kill 0) link))))
+                           (goto-char (point-min))
                            (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) t)))
                              (let ((id (md-block-add-id)))
                                (should (md-block-resolve id))
@@ -390,7 +440,7 @@
 
 (ert-deftest md-block-custom-target-never-reaches-browser ()
   (md-block-tests--notes '(("a.md" . "[bad](md-block:not-an-id)\n"))
-                         (let ((md-block-directory nil))
+                         (let ((md-notes-directory nil))
                            (cl-letf (((symbol-function 'browse-url) (lambda (&rest _) (ert-fail "Browser called"))))
                              (with-current-buffer (md-block-tests--buffer "a.md")
                                (goto-char 4)
@@ -458,6 +508,59 @@
                            ("c.md" . "[old](a.md#heading)\n"))
                          (should-error (md-block-tests--move "a.md" "b.md" 1) :type 'user-error)
                          (should (equal (md-block-tests--disk "a.md") "# Heading\n\nBody\n"))))
+
+(ert-deftest md-block-ordinary-lists-quotes-and-tables-keep-links-working ()
+  (let* ((id md-block-tests--id)
+         (own (format " <!-- md-block:%s -->" id))
+         (link (format "[a](md-block:%s)" id)))
+    ;; An item keeps its ID whatever is written below its first line.
+    (dolist (rest '("\n  More about one.\n" "  ```\n  code\n  ```\n" "  > quote\n"
+                    "lazy\n" "  1. sub\n" "    - sub\n"))
+      (md-block-tests--notes `(("a.md" . ,(concat "- One" own "\n" rest)))
+        (should (equal (plist-get (md-block-resolve id) :file)
+                       (expand-file-name "a.md" root)))
+        ;; A link to it can be copied, and such an item can get an ID.
+        (with-current-buffer (md-block-tests--buffer "a.md")
+          (goto-char (point-min))
+          (md-block-copy-link)
+          (should (string-search id (current-kill 0)))
+          (replace-string-in-region own "" (point-min) (point-max))
+          (goto-char (point-min))
+          (md-block-copy-link)
+          (should (string-match-p "\\`- One <!-- md-block:mb-" (buffer-string))))))
+    ;; A link is only a link wherever it is, and quoted text is no block.
+    (dolist (text (list (concat "1. see " link "\n")
+                        (concat "| a | b |\n|---|---|\n| " link " | 2 |\n")
+                        (concat "> [!note] T\n> see " link "\n")
+                        (concat "- One\n\n  see " link "\n")
+                        (concat "> Real" own "\n")))
+      (md-block-tests--notes `(("a.md" . ,(concat "Real" own "\n"))
+                               ("b.md" . ,text))
+        (should (equal (plist-get (md-block-resolve id) :file)
+                       (expand-file-name "a.md" root)))))
+    ;; Such a link is a backlink, here and in the index.
+    (dolist (text (list (concat "1. see " link "\n")
+                        (concat "| a | b |\n|---|---|\n| " link " | 2 |\n")
+                        (concat "> [!note] T\n> see " link "\n")
+                        (concat "- One\n\n  see " link "\n")))
+      (md-block-tests--notes `(("a.md" . ,(concat "Real" own "\n"))
+                               ("b.md" . ,text))
+        (let ((links (md-block-backlinks id)))
+          (should (= (length links) 1))
+          (should (equal (plist-get (car links) :file)
+                         (expand-file-name "b.md" root))))
+        (require 'md-store)
+        (let ((md-store-background nil))
+          (should (= 1 (length (plist-get (md-store-network (md-store-sync))
+                                          :edges)))))))
+    ;; Code and raw HTML hold examples, not links.
+    (dolist (text (list (concat "```\n" link "\n```\n")
+                        (concat "    " link "\n")
+                        (concat "<div>\n" link "\n</div>\n")
+                        (concat "1. see `" link "`\n")))
+      (md-block-tests--notes `(("a.md" . ,(concat "Real" own "\n"))
+                               ("b.md" . ,text))
+        (should-not (md-block-backlinks id))))))
 
 (ert-deftest md-block-unknown-container-cannot-hide-duplicate-identity ()
   (let ((id md-block-tests--id))
@@ -567,7 +670,7 @@
     (md-block-tests--notes `(("a.md" . ,(format "Real <!-- md-block:%s -->\n" id)))
                            (let* ((inside (expand-file-name "scoped" root)))
                              (make-directory inside)
-                             (let ((md-block-directory inside))
+                             (let ((md-notes-directory inside))
                                (should-error (md-block-resolve id) :type 'user-error))))))
 
 

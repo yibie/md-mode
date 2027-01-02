@@ -4,11 +4,20 @@
 
 ### Added
 
+- An embedded block shows as it does in its own note, with its children,
+  bullets, emphasis, tables, code and local pictures, up to 40 lines.
+- On a block link, `embark-act` and `md-act` turn it into an embed and back, and
+  copy what is below the linked block to below the link, as separate text
+  without block IDs. These have no keys of their own.
+- Copy a link to the block at point with `md-block-copy-link`, `l` on a block in
+  `embark-act`. The block gets an ID if it has none.
+- With `md-block-auto-id`, saving a note gives an ID to every heading,
+  paragraph and list item that has none. `md-block-add-missing-ids` does it once.
 - Show bullets for unordered list items in Rendered view and start the text
   of bulleted and numbered items at one column. `md-render-list-bullets` chooses the bullets.
-- Daily notes: `C-c b .` opens today's note in `daily/`, starting it from an
-  optional template, and `C-c b <` and `C-c b >` move between days.
-  `C-c b y` shows the recent days one below the other, and
+- Daily notes: `M-x md-daily-today` opens today's note in `daily/`, starting it from an
+  optional template, and `md-daily-previous` and `md-daily-next` move
+  between days. `md-daily-view` shows the recent days one below the other, and
   `md-daily-insert-link` inserts a link to the note of a day.
 - Play a linked YouTube video, or its card, in mpv, and insert links to the
   moment being shown with `md-video-insert-time`.
@@ -55,8 +64,8 @@
   table, card or embedded result. Browse checkbox tasks as a TODO list,
   agenda or calendar with distinct scheduled dates and deadlines.
 - Edit task priority, planned day and deadline directly in a workspace
-  note. Both views show clickable labels. Use `C-c b t` followed by `p`,
-  `s` or `d`, or type `/` then `TAB` at the end of a task title in source.
+  note. Both views show clickable labels. Choose the field in
+  `md-act`, or type `/` then `TAB` at the end of a task title in source.
   Unfinished tasks highlight overdue deadlines.
 - Opt-in local note workspace with persistent block IDs, block moves,
   backlink previews and embedded references. Edit a referenced block in a
@@ -74,7 +83,7 @@
 - Optional Kanban projection of the same filtered database. Browse cards
   with the keyboard, move by editing a draft property and undo the last
   move without saving. Requires TextUI's new tile browser.
-- Embed a saved view with `C-c b V` or a declarative `md-view` fence.
+- Embed a saved view with `md-view-insert` or a declarative `md-view` fence.
   Preview tables, lists, summaries and boards with bounded arithmetic
   and current-note fields. Visit rows or open the full view without
   writing results into Markdown.
@@ -88,6 +97,12 @@
 
 ### Fixed
 
+- A link to a block written in a numbered list, a table, a quotation or a
+  list item with a code block or a second paragraph no longer stops the
+  block from being found. A list item keeps its ID whatever is written below
+  its first line.
+- A link in a numbered list, a table, a quotation or a callout is now a
+  backlink and a connection in the graph.
 - Keep graphical tables within the available window width when column
   wrapping is enabled, even when their combined word-preserving column
   widths would exceed it. Long words now wrap inside their cells as needed,
@@ -118,6 +133,19 @@
   character count, and after changing the font or the text scale.
 
 ### Changed
+
+- Embark is now required. With `md-embark-mode`, `embark-act` offers
+  single-key actions on what is at point, on the note and on the notes
+  folder, including blocks, backlinks and daily notes; `RET` lists them all.
+- The note commands have no keys any more: `C-c b` and `C-c /` are unbound.
+  Set `md-mode-command-prefix` for keys to today, new, switch, search and
+  link to a block, and see the example configuration in the README.
+  `M-x md-act` and `M-x md-notes-command-menu` still list the commands.
+  Messages name the keys in use.
+- `md-block-directory` is now `md-notes-directory`. The old name still works.
+- Linking to a block that has no ID gives it one without asking first.
+- The choices for a link property list notes first, then headings, then
+  other blocks that have an ID.
 
 - Notes in files or directories whose names start with a dot, such as `.trash`
   and `.obsidian`, are no longer part of the workspace, as in Obsidian.

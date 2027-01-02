@@ -19,7 +19,7 @@
 (declare-function md-store-cached-tags "md-store" ())
 
 (defvar md-mode--rendered-p)
-(defvar md-block-directory)
+(defvar md-notes-directory)
 
 (defface md-tag-inline
   '((((class color) (background light)) :foreground "#21665e" :background "#e4f0ec")
@@ -223,12 +223,12 @@ path cannot contain spaces or delimiters that would change Markdown."
 (defun md-tag-prefix-start ()
   "Return the start of a tag prefix in active workspace source."
   (when (and (not md-mode--rendered-p) (not (buffer-narrowed-p))
-             buffer-file-name (bound-and-true-p md-block-directory))
+             buffer-file-name (bound-and-true-p md-notes-directory))
     (save-excursion
       (save-match-data
         (let ((end (point)))
           (when (and (md-tag-inline--hash-before-p)
-                     (string-prefix-p (file-name-as-directory (expand-file-name md-block-directory))
+                     (string-prefix-p (file-name-as-directory (expand-file-name md-notes-directory))
                                       (expand-file-name buffer-file-name))
                      (md-tag-eligible-p (1- (point)))
                      (not (cl-some (lambda (range) (<= (car range) end (cdr range)))

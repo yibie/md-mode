@@ -114,7 +114,7 @@
 (defun md-block-regression-tests--utf16 (text &optional coding)
   "Write TEXT into a closed fixture note using optional CODING."
   (let ((coding-system-for-write (or coding 'utf-16le-with-signature)))
-    (write-region text nil (expand-file-name "closed.md" md-block-directory) nil 'silent)))
+    (write-region text nil (expand-file-name "closed.md" md-notes-directory) nil 'silent)))
 
 (ert-deftest md-block-regression-closed-utf16-sole-id ()
   (dolist (coding '(utf-16le-with-signature utf-16be-with-signature))

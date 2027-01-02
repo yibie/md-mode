@@ -535,20 +535,35 @@ Narrowed or rendered source is rejected, rather than clipped."
                 (setq parent (gethash (plist-get parent :parent) by-position)))))))
       nodes)))
 
-(defun md-syntax-active-spans (&optional nodes)
+(defun md-syntax-link-spans (&optional nodes)
+  "Return the inline spans of optional NODES in which a link is a link.
+Add to those of `md-syntax-active-spans' the text of quotations,
+numbered lists, tables and indented paragraphs, which are no blocks to
+edit but are text to read.  Raw HTML and code stay out."
+  (md-syntax-active-spans nodes t))
+
+(defun md-syntax-active-spans (&optional nodes containers)
   "Return structurally active inline spans for optional precomputed NODES.
 Parse inline syntax within each leaf's source extent, never across block
-boundaries or inside fences, indented code and opaque containers."
+boundaries or inside fences, indented code and opaque containers.
+With CONTAINERS, include the text of containers other than raw HTML."
   (let ((nodes (or nodes (md-syntax-blocks))) spans)
     (while nodes
       (let* ((node (pop nodes)) (type (plist-get node :type))
              (begin (plist-get node :begin))
              (end (min (plist-get node :end)
                        (or (plist-get (car nodes) :begin) (point-max)))))
-        (when (or (memq type '(heading paragraph))
-                  (and (memq type '(item task)) (plist-get node :safe)))
-          (when (eq type 'heading)
+        (when (memq type '(heading paragraph item task))
+          ;; Where a list item with a code block, a quotation or a loose
+          ;; paragraph ends is not known, but its first line is.
+          (when (or (eq type 'heading)
+                    (and (memq type '(item task)) (not (plist-get node :safe))))
             (setq end (min end (+ begin (length (plist-get node :text)) 1))))
+          (dolist (span (md-syntax-inline-spans begin end))
+            (push span spans)))
+        (when (and containers (eq (plist-get node :reason) 'container)
+                   (not (string-prefix-p
+                         "<" (string-trim-left (plist-get node :text)))))
           (dolist (span (md-syntax-inline-spans begin end))
             (push span spans)))))
     (nreverse spans)))
