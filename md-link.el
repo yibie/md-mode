@@ -8,63 +8,80 @@
 ;;; Commentary:
 
 ;; Source and rendered Markdown use the same inline destination parser and
-;; open links with the same rules.  Custom URI schemes are registered here;
-;; nothing is installed in Emacs's or the desktop's global URL handlers.
+;; open links with the same rules.  Schemes that md-mode does not open itself
+;; are Org's link types: what `org-link-set-parameters' registers works here.
 
 ;;; Code:
 
 (require 'browse-url)
 (require 'cl-lib)
 (require 'md-syntax)
+(require 'seq)
 (require 'subr-x)
 (require 'text-property-search)
 (require 'url-util)
 
 (declare-function md-block-open-link "md-block" (target))
 (declare-function md-wiki-open "md-wiki" (content))
+(declare-function org-link-get-parameter "ol" (type key))
+(declare-function org-link-types "ol" ())
+(declare-function org-load-modules-maybe "org" (&optional force))
 
 (defconst md-link--scheme-regexp "\\`\\([a-zA-Z][a-zA-Z0-9+.-]*\\):"
   "Regexp matching the scheme prefix of a URI.")
 
-(defconst md-link--reserved-schemes
-  '("file" "md-block" "web" "email" "image")
-  "Local schemes and insertion type names that cannot be overridden.")
+(defconst md-link--own-schemes
+  '("file" "ftp" "http" "https" "mailto" "md-block")
+  "Schemes that md-mode opens itself, whatever Org registers for them.")
 
-(defvar md-link--types nil
-  "Alist of registered custom schemes and their options.")
+(defconst md-link--code-schemes '("elisp" "shell")
+  "Org link types that run code, which Markdown links never do.")
 
 (defvar-local md-link-prepare-source-function nil
   "Function to expose source when visiting a source line number.")
 
-;;;###autoload
-(cl-defun md-link-set-type (scheme &key follow prompt read)
-  "Register a Markdown link SCHEME, replacing an earlier registration.
-FOLLOW is a function of the payload after the colon, or the symbol
-`system' to give the whole URI to the desktop's default application.
-PROMPT is the optional prompt for `read-string'.  If READ is non-nil,
-call that zero-argument function instead to return the payload for new
-links.  Editing an existing link always allows editing its payload as text."
-  (unless (and (stringp scheme)
-               (string-match-p "\\`[a-zA-Z][a-zA-Z0-9+.-]*\\'" scheme))
-    (user-error "Invalid link scheme: %s" scheme))
-  (setq scheme (downcase scheme))
-  (when (member scheme md-link--reserved-schemes)
-    (user-error "Built-in link type: %s" scheme))
-  (unless (and (or (eq follow 'system) (functionp follow))
-               (or (null read) (functionp read))
-               (or (null prompt) (stringp prompt)))
-    (user-error "Invalid options for link type: %s" scheme))
-  (setf (alist-get scheme md-link--types nil nil #'equal)
-        (list :follow follow :prompt prompt :read read))
-  scheme)
+(defun md-link-org-types (&optional no-load)
+  "Return the names of the Org link types that Markdown links can use.
+These are the types that Org can open, except those that md-mode opens
+itself and those that run code.  Load Org and its link modules first, so that the answer does not depend
+on what was opened earlier.  If NO-LOAD is non-nil, return nil instead
+when Org's links are not loaded yet."
+  (when (or (not no-load) (featurep 'ol))
+    (unless no-load
+      (require 'org)
+      (org-load-modules-maybe))
+    (sort (seq-filter
+           (lambda (type)
+             (and (not (member type md-link--own-schemes))
+                  (not (member type md-link--code-schemes))
+                  (functionp (org-link-get-parameter type :follow))))
+           (org-link-types))
+          #'string-lessp)))
 
-(defun md-link-type-schemes ()
-  "Return the registered scheme names for completion."
-  (sort (mapcar #'car md-link--types) #'string-lessp))
+(defun md-link-org-type (scheme &optional no-load)
+  "Return the Org link type named SCHEME in any case, or nil.
+NO-LOAD is as in `md-link-org-types'."
+  (and (stringp scheme)
+       (car (member-ignore-case scheme (md-link-org-types no-load)))))
 
-(defun md-link-type-options (scheme)
-  "Return read-only registration options for custom SCHEME, or nil."
-  (and (stringp scheme) (cdr (assoc-string scheme md-link--types t))))
+(defun md-link-read-payload (type)
+  "Read the text after the colon for a new link of Org TYPE.
+Use the completion that Org has for TYPE, if any."
+  (let ((complete (org-link-get-parameter type :complete)))
+    (if (functionp complete)
+        (string-remove-prefix (concat type ":") (funcall complete))
+      (read-string (format "%s: " type)))))
+
+(defun md-link--org-follow (scheme target)
+  "Open TARGET as Org opens links of SCHEME.
+Return nil if Markdown links cannot use SCHEME."
+  (when-let* ((type (md-link-org-type scheme))
+              (follow (org-link-get-parameter type :follow)))
+    (let ((path (substring target (1+ (length scheme)))))
+      (if (equal (cdr (func-arity follow)) 1)
+          (funcall follow path)
+        (funcall follow path nil)))
+    t))
 
 (defun md-link-scheme (target)
   "Return TARGET's lower-case URI scheme, or nil."
@@ -291,9 +308,8 @@ from a definition the first reference."
         (md-link--goto-heading (md-link--unhex fragment)))))))
 
 (defun md-link-open (target)
-  "Open a Markdown TARGET in Emacs, the browser or a registered application."
-  (let* ((scheme (md-link-scheme target))
-         (options (md-link-type-options scheme)))
+  "Open a Markdown TARGET in Emacs, the browser or as Org opens its type."
+  (let ((scheme (md-link-scheme target)))
     (cond
      ((and (string-prefix-p "[[" target) (string-suffix-p "]]" target))
       (require 'md-wiki)
@@ -303,16 +319,12 @@ from a definition the first reference."
      ((equal scheme "md-block")
       (require 'md-block)
       (md-block-open-link target))
-     (options
-      (let ((follow (plist-get options :follow)))
-        (if (eq follow 'system)
-            (md-link--system-open target)
-          (funcall follow (substring target (1+ (length scheme)))))))
      ((member scheme '("http" "https" "ftp" "mailto")) (browse-url target))
      ((or (not scheme) (equal scheme "file") (file-name-absolute-p target)
           (and (string-match "\\`\\(.+\\):[0-9]+\\'" target)
                (file-exists-p (md-link--unhex (match-string 1 target)))))
       (md-link--open-local target))
+     ((md-link--org-follow scheme target))
      (t (user-error "No handler for Markdown link type: %s" scheme)))))
 
 (provide 'md-link)

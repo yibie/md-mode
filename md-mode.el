@@ -1488,9 +1488,9 @@ place, unless WHOLE is non-nil."
                  (type
                   (cond
                    (image 'image)
-                   ((md-link-type-options scheme) scheme)
                    ((equal scheme "mailto") 'email)
                    ((member scheme '("http" "https" "ftp")) 'web)
+                   ((md-link-org-type scheme t))
                    (t 'file))))
             (setq found
                   (list :begin (match-beginning 0)
@@ -1504,8 +1504,8 @@ place, unless WHOLE is non-nil."
 (defun md-mode-insert-link (type target &optional label)
   "Insert a Markdown TYPE link to TARGET with optional LABEL.
 
-TYPE is `web', `file', `email', `image' or a registered scheme name.
-For a registered scheme, TARGET is the payload without the scheme.
+TYPE is `web', `file', `email', `image' or the name of an Org link type.
+For an Org link type, TARGET is the text after the colon.
 An active region is used as the label of a new link.  Replace the
 existing link when point is on one."
   (interactive
@@ -1514,21 +1514,19 @@ existing link when point is on one."
                     (completing-read
                      "Link type: "
                      (append '("web" "file" "email" "image")
-                             (md-link-type-schemes))
+                             (md-link-org-types))
                      nil t nil nil "web")))
-          (options (md-link-type-options type))
-          (prompt (or (plist-get options :prompt) "Target: "))
+          (type (if (member type '("web" "file" "email" "image"))
+                    (intern type)
+                  type))
           (old (plist-get existing :target))
-          (type (if (and (stringp type) (not options)) (intern type) type))
           (target
            (cond
-            (existing
-             (read-string prompt (if options
-                                     (substring old (1+ (length type)))
-                                   old)))
-            ((plist-get options :read)
-             (funcall (plist-get options :read)))
-            (options (read-string prompt))
+            ((and existing (stringp type))
+             (read-string (format "%s: " type)
+                          (substring old (1+ (length type)))))
+            (existing (read-string "Target: " old))
+            ((stringp type) (md-link-read-payload type))
             ((eq type 'file)
              (file-relative-name (read-file-name "File: " nil nil t)
                                  default-directory))
@@ -1547,8 +1545,7 @@ existing link when point is on one."
      (list type target label)))
   (md-mode--ensure-mode)
   (let* ((existing (md-mode-link-at-point))
-         (scheme (and (stringp type) (md-link-type-options type)
-                      (downcase type)))
+         (scheme (md-link-org-type type))
          (destination
           (cond
            (scheme (concat scheme ":" target))

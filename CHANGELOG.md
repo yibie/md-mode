@@ -12,8 +12,8 @@
   their own, `+` and `-` to fold them, and callouts inside callouts.
 - Read more of Obsidian's syntax: `==highlights==`, `%%comments%%`, footnotes
   and custom task states such as `- [/]`.
-- Register custom Markdown URI schemes for `C-c C-l` and follow them from
-  either view with an Emacs function or the desktop's default application.
+- Use Org's link types in Markdown links: `C-c C-l` lists them, and either
+  view follows them as Org does. Add your own with `org-link-set-parameters`.
 - Show notes and blocks as cards on an excali-mode whiteboard, and turn a
   drawn arrow into a Markdown property only after confirmation.
 - `md-act` offers the actions of the objects at point; `md-embark-mode` gives
@@ -118,7 +118,7 @@
   is now a task, such as `- [/] text` or `- [A] text`. `[-]` counts as finished,
   and `C-c C-c` finishes a task in any other state.
 - Links with a scheme that md-mode does not know, such as `tel:`, are no longer
-  passed to `browse-url`. Register the scheme with `md-link-set-type`.
+  passed to `browse-url`. Register the scheme with `org-link-set-parameters`.
 - In an `md-view`, a bare `this` or `today` after `=` is now the current note or
   date. Quote them to compare with the text.
 - Rendered tables use the font around them instead of `fixed-pitch`, and line up

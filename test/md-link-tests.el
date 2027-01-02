@@ -22,67 +22,130 @@
   (search-forward "Lin")
   (md-mode-open-at-point))
 
-(ert-deftest md-link-type-completes-and-edits-custom-payload ()
-  (let (md-link--types choices edited-from)
-    (md-link-set-type "Ticket+Test" :follow #'identity :prompt "Ticket: "
-                      :read (lambda () "ABC-1"))
+(defmacro md-link-tests--with-org-types (&rest body)
+  "Run BODY with Org link types that are dropped afterwards."
+  (declare (debug t) (indent 0))
+  `(progn
+     (require 'org)
+     (org-load-modules-maybe)
+     (let ((org-link-parameters (copy-tree org-link-parameters)))
+       ,@body)))
+
+(ert-deftest md-link-type-completes-and-edits-org-payload ()
+  (md-link-tests--with-org-types
+    (let (choices edited-from)
+      (org-link-set-parameters "ticket+test" :follow #'ignore
+                               :complete (lambda () "ticket+test:ABC-1"))
+      (with-temp-buffer
+        (md-mode)
+        (cl-letf (((symbol-function 'completing-read)
+                   (lambda (_prompt collection &rest _args)
+                     (setq choices collection)
+                     "ticket+test"))
+                  ((symbol-function 'read-string)
+                   (lambda (_prompt &rest _args) "Fix")))
+          (call-interactively (key-binding (kbd "C-c C-l"))))
+        (should (equal (seq-take choices 4) '("web" "file" "email" "image")))
+        (should (member "ticket+test" choices))
+        (should (member "doi" choices))
+        (dolist (own '("http" "mailto" "elisp" "shell" "file+sys"))
+          (should-not (member own choices)))
+        (should (equal (buffer-string) "[Fix](ticket+test:ABC-1)"))
+        (goto-char 3)
+        (cl-letf (((symbol-function 'read-string)
+                   (lambda (prompt &optional initial _history default &rest _args)
+                     (if (equal prompt "ticket+test: ")
+                         (progn (setq edited-from initial) "ABC-2")
+                       default))))
+          (call-interactively #'md-mode-insert-link))
+        (should (equal edited-from "ABC-1"))
+        (should (equal (buffer-string) "[Fix](ticket+test:ABC-2)"))))))
+
+(ert-deftest md-link-type-without-completion-reads-text ()
+  (md-link-tests--with-org-types
+    (org-link-set-parameters "ticket" :follow #'ignore)
     (with-temp-buffer
       (md-mode)
-      (cl-letf (((symbol-function 'completing-read)
-                 (lambda (_prompt collection &rest _args)
-                   (setq choices collection)
-                   "ticket+test"))
-                ((symbol-function 'read-string)
-                 (lambda (_prompt &rest _args) "Fix")))
-        (call-interactively (key-binding (kbd "C-c C-l"))))
-      (should (member "ticket+test" choices))
-      (should (equal (buffer-string) "[Fix](ticket+test:ABC-1)"))
-      (goto-char 3)
       (cl-letf (((symbol-function 'read-string)
-                 (lambda (prompt &optional initial _history default &rest _args)
-                   (if (equal prompt "Ticket: ")
-                       (progn (setq edited-from initial) "ABC-2")
-                     default))))
-        (call-interactively #'md-mode-insert-link))
-      (should (equal edited-from "ABC-1"))
-      (should (equal (buffer-string) "[Fix](ticket+test:ABC-2)")))))
+                 (lambda (prompt &rest _args)
+                   (if (equal prompt "ticket: ") "ABC-1" "Fix"))))
+        (md-mode-insert-link "ticket" (md-link-read-payload "ticket") "Fix"))
+      (should (equal (buffer-string) "[Fix](ticket:ABC-1)")))))
 
-(ert-deftest md-link-type-opens-in-either-view-without-org ()
-  (let (md-link--types payloads)
-    (md-link-set-type "ticket" :follow (lambda (id) (push id payloads)))
-    (dolist (rendered '(nil t))
-      (with-temp-buffer
-        (md-link-tests--open "TICKET:ABC-1#comment" rendered)))
-    (should (equal payloads '("ABC-1#comment" "ABC-1#comment")))))
-
-(ert-deftest md-link-type-system-receives-the-full-uri ()
-  (let ((system-type 'darwin)
-        md-link--types opened)
-    (md-link-set-type "example-app" :follow 'system)
-    (md-link-set-type "mailto" :follow 'system)
-    (cl-letf (((symbol-function 'browse-url-default-macosx-browser)
-               (lambda (uri &optional _new-window) (push uri opened))))
+(ert-deftest md-link-type-opens-in-either-view-as-org-does ()
+  (md-link-tests--with-org-types
+    (let (payloads)
+      (org-link-set-parameters
+       "ticket" :follow (lambda (id _arg) (push id payloads)))
+      (org-link-set-parameters
+       "issue" :follow (lambda (id) (push (concat "#" id) payloads)))
       (dolist (rendered '(nil t))
         (with-temp-buffer
-          (md-link-tests--open "example-app://note?id=1" rendered))
+          (md-link-tests--open "TICKET:ABC-1#comment" rendered))
         (with-temp-buffer
-          (md-link-tests--open "mailto:person@example.invalid" rendered))))
-    (should (equal opened '("mailto:person@example.invalid"
-                            "example-app://note?id=1"
-                            "mailto:person@example.invalid"
-                            "example-app://note?id=1")))))
+          (md-link-tests--open "issue:7" rendered)))
+      (should (equal payloads '("#7" "ABC-1#comment" "#7" "ABC-1#comment"))))))
 
-(ert-deftest md-link-type-rejects-unregistered-and-built-in-types ()
-  (let (md-link--types)
-    (should-error (md-link-set-type "md-block" :follow 'system) :type 'user-error)
-    (should-error (md-link-set-type "not a scheme" :follow 'system)
-                  :type 'user-error)
+(ert-deftest md-link-keeps-its-own-web-and-file-handling ()
+  (md-link-tests--with-org-types
+    (let (opened)
+      (dolist (type '("https" "mailto" "file"))
+        (org-link-set-parameters
+         type :follow (lambda (&rest _) (ert-fail "Org followed the link"))))
+      (cl-letf (((symbol-function 'browse-url)
+                 (lambda (url &rest _args) (push url opened)))
+                ((symbol-function 'find-file)
+                 (lambda (file &rest _args) (push file opened))))
+        (dolist (target '("https://example.invalid/" "mailto:a@example.invalid"
+                          "file:///tmp/md-link-test.txt"))
+          (with-temp-buffer
+            (md-link-tests--open target nil))))
+      (should (equal (length opened) 3)))))
+
+(ert-deftest md-link-type-rejects-unknown-and-code-types ()
+  (md-link-tests--with-org-types
     (cl-letf (((symbol-function 'browse-url)
-               (lambda (&rest _args) (ert-fail "Unexpected browser dispatch"))))
-      (dolist (rendered '(nil t))
-        (with-temp-buffer
-          (should-error (md-link-tests--open "unregistered:payload" rendered)
-                        :type 'user-error))))))
+               (lambda (&rest _args) (ert-fail "Unexpected browser dispatch")))
+              ((symbol-function 'yes-or-no-p)
+               (lambda (&rest _args) (ert-fail "Unexpected code prompt"))))
+      (dolist (target '("unregistered:payload" "elisp:(ignore)" "shell:true"))
+        (dolist (rendered '(nil t))
+          (with-temp-buffer
+            (should-error (md-link-tests--open target rendered)
+                          :type 'user-error))))
+      (with-temp-buffer
+        (md-mode)
+        (should-error (md-mode-insert-link "elisp" "(ignore)" "Run")
+                      :type 'user-error)))))
+
+(ert-deftest md-link-own-links-do-not-load-org ()
+  ;; Other tests load Org, so check in a new process.
+  (with-temp-buffer
+    (let ((status
+           (call-process
+            (expand-file-name invocation-name invocation-directory) nil t nil
+            "-Q" "--batch"
+            "--eval" "(setq native-comp-jit-compilation nil)"
+            "--eval" (format "(setq load-path '%S)" load-path)
+            "-l" "md-mode"
+            "--eval"
+            (format "%S"
+                    '(progn
+                       (defalias 'browse-url #'ignore)
+                       (dolist (rendered '(nil t))
+                         (with-temp-buffer
+                           (insert "[A](https://example.invalid/) "
+                                   "[B](doi:10.1/x)\n")
+                           (md-mode)
+                           (when rendered (md-mode-render))
+                           (unless rendered
+                             (goto-char (point-min))
+                             (search-forward "[B")
+                             (md-mode-link-at-point))
+                           (goto-char (point-min))
+                           (md-mode-open-at-point)))
+                       (kill-emacs (if (featurep 'ol) 3 0)))))))
+      (should (equal (list status (buffer-string)) (list 0 (buffer-string)))))))
 
 (ert-deftest md-link-parses-balanced-and-escaped-destinations ()
   (dolist (destination '("https://example.invalid/a_(b(c))"

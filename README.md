@@ -271,32 +271,27 @@ source so the line number matches the file.
 
 ### Custom link types
 
-Register a scheme in your Emacs init file. The registration is shared by
-md-mode buffers; it does not change Org, `browse-url` settings, or desktop
-file associations.
+Link types come from Org. `C-c C-l` lists every type that Org knows, after
+`web`, `file`, `email` and `image`, and following a link calls the function
+that Org has for its type. Register your own type as you would for Org:
 
 ```elisp
-(require 'md-link)
+(require 'ol)
 
-(defun my-md-open-doi (id)
-  "Open DOI ID in the browser."
-  (browse-url (concat "https://doi.org/" id)))
+(defun my-open-ticket (id _arg)
+  "Open ticket ID in the browser."
+  (browse-url (concat "https://tickets.example.com/" id)))
 
-(md-link-set-type "doi" :prompt "DOI: " :follow #'my-md-open-doi)
-(md-link-set-type "obsidian" :follow 'system)
-(md-link-set-type "mailto" :follow 'system)
+(org-link-set-parameters "ticket" :follow #'my-open-ticket)
 ```
 
-`C-c C-l` lists `doi` and `obsidian`. A follow function receives the payload
-after the colon. To choose the payload from a list, pass a zero-argument
-function as `:read`. Use `:follow 'system` to pass the complete URI to the
-desktop, for example `obsidian://open?vault=Notes`. The desktop must already
-have a handler for that scheme. For a specific app instead of the desktop
-default, register your own follow function. In this example `mailto:` uses
-the desktop mail app from md-mode only.
+A type with a `:complete` function uses it to choose the target. Loading Org
+waits until you insert a link or follow one of these types.
 
-Custom links are saved as `[label](scheme:payload)`. md-mode does not dispatch
-unregistered custom schemes or execute code from link text.
+Links are saved as `[label](type:target)`. md-mode opens `http`, `https`,
+`ftp`, `mailto`, `file` and `md-block` links itself, whatever Org has for
+them. It does not follow Org's `elisp:` and `shell:` links, and a link with a
+type that Org does not know is not opened.
 
 ## Customization
 
