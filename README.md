@@ -709,6 +709,7 @@ Set `md-block-directory` to a local collection of `.md` files. Start with the
 | `C-c /` | Find a block, editing or navigation command |
 | `C-c b n` / `C-c b f` | New draft / switch note |
 | `C-c b .` / `C-c b <` / `C-c b >` | Today's [daily note](#daily-notes) / the earlier one / the later one |
+| `C-c b y` | Browse the recent daily notes |
 | `C-c b /` / `C-c b a` | Search text / incoming and outgoing references |
 | `M-x md-wiki-uncreated` | List `[[names]]` without a note and [create them together](docs/workspace.md#wiki-links-and-names-not-created-yet) |
 | `C-c b G` | Explore the current note's graph, one to three hops |
@@ -733,23 +734,32 @@ Try [typed properties and tasks](docs/properties.md) in a disposable note:
 `C-c b .` opens today's note and starts it when there is none. A new note is
 an unsaved draft; nothing is written until you save it. `C-c b <` and
 `C-c b >` move to the nearest earlier and later day that has a note, and
-`M-x md-daily-goto` picks any day from a calendar.
+`M-x md-daily-goto` picks any day from a calendar, which starts at the day of
+the note you are in.
 
 Each day is a file such as `daily/2027-01-01.md` in the workspace, the layout
 the Daily notes plugin of Obsidian reads when its folder is set to `daily`.
 
+`C-c b y` shows the recent days one below the other, the newest first. The
+view is read-only: `RET` opens the day at point, `n` and `p` move between
+days, `m` or the button at the end adds earlier days, `t` opens today and `g`
+reads the notes again. Unsaved text of an open note shows too. Saved
+`md-view` blocks in a daily note are shown as written there.
+
+`M-x md-daily-insert-link` picks a day and inserts `[[2027-01-05]]`. No note
+is made then; following the link to a day without a note starts its draft in
+`daily/`.
+
 | Option | Default | Purpose |
 |--------|---------|---------|
-| `md-daily-style` | `file` | `file` keeps a file for each day; `heading` keeps every day as a `##` heading in one note, the newest first |
-| `md-daily-directory` | `"daily"` | Folder of the daily files, relative to the workspace |
-| `md-daily-file` | `"daily.md"` | The one note used by the `heading` style |
+| `md-daily-directory` | `"daily"` | Folder of the daily notes, relative to the workspace |
 | `md-daily-date-format` | `"%Y-%m-%d"` | Name of a day, with `%Y`, `%m` and `%d` each once |
 | `md-daily-template` | `nil` | Note whose text starts a new day, relative to the workspace |
+| `md-daily-view-days` | `7` | Days the view shows at first, and adds when asked |
 
 In a template, `{{date}}`, `{{time}}` and `{{title}}` are replaced as in
 Obsidian, and so are `{{date:YYYY-MM-DD}}` and `{{time:HH:mm}}` with the common
-tokens. A placeholder with other tokens stays as written. With the `heading`
-style the template fills the section under the new heading.
+tokens. A placeholder with other tokens stays as written.
 
 ## Reading
 project:: Winter

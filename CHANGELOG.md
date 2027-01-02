@@ -8,7 +8,8 @@
   of bulleted and numbered items at one column. `md-render-list-bullets` chooses the bullets.
 - Daily notes: `C-c b .` opens today's note in `daily/`, starting it from an
   optional template, and `C-c b <` and `C-c b >` move between days.
-  `md-daily-style` can keep the days as headings of one note instead.
+  `C-c b y` shows the recent days one below the other, and
+  `md-daily-insert-link` inserts a link to the note of a day.
 - Play a linked YouTube video, or its card, in mpv, and insert links to the
   moment being shown with `md-video-insert-time`.
 - Show an image link to a post on X, a video on YouTube or lines of a file on

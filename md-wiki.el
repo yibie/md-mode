@@ -56,6 +56,11 @@ programs may have added its note."
 
 ;;;; Following links
 
+(defvar md-wiki-create-functions nil
+  "Functions that may start the note of a name that is not created yet.
+Each is called with the name when its link is followed and returns
+non-nil after starting the note; the concept file is then not offered.")
+
 (defun md-wiki--goto-fragment (fragment)
   "Move to FRAGMENT of a wiki link, a heading path or a block name."
   (when (bound-and-true-p md-render-view-mode) (md-mode-show-source))
@@ -115,6 +120,7 @@ Offer to create a name that has no note or concept entry yet."
               (md-notes--visit target)
             (md-block-open-link (concat "md-block:" target)))
           (when fragment (md-wiki--goto-fragment fragment)))
+         ((run-hook-with-args-until-success 'md-wiki-create-functions name))
          ((y-or-n-p (format "“%s” is not created yet.  Add it to %s? "
                             name md-store-concept-file))
           (md-wiki-create name))
