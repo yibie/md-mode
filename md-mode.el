@@ -245,6 +245,10 @@ not load or require `markdown-mode'."
 (autoload 'md-notes-command-menu "md-notes" nil t)
 (autoload 'md-notes-switch "md-notes" nil t)
 (autoload 'md-notes-new "md-notes" nil t)
+(autoload 'md-daily-today "md-daily" nil t)
+(autoload 'md-daily-goto "md-daily" nil t)
+(autoload 'md-daily-previous "md-daily" nil t)
+(autoload 'md-daily-next "md-daily" nil t)
 (autoload 'md-notes-search "md-notes" nil t)
 (autoload 'md-notes-references "md-notes" nil t)
 (autoload 'md-block-edit-embed "md-embed-edit" nil t)
@@ -313,6 +317,9 @@ not load or require `markdown-mode'."
   "S" #'md-block-undo-embed-edit
   "f" #'md-notes-switch
   "n" #'md-notes-new
+  "." #'md-daily-today
+  "<" #'md-daily-previous
+  ">" #'md-daily-next
   "/" #'md-notes-search
   "a" #'md-notes-references
   "p" #'md-property-panel
