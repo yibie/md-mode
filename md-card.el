@@ -23,6 +23,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'md-link)
 (require 'md-render-media)
 (require 'subr-x)
 (require 'url)
@@ -52,12 +53,6 @@ cards show."
   (concat "\\`https?://\\(?:www\\.\\|mobile\\.\\)?\\(?:x\\|twitter\\)\\.com"
           "/[^/?#]+/status/\\([0-9]+\\)\\(?:[/?#].*\\)?\\'")
   "Regexp matching the address of a post on X.  Group 1 is its number.")
-
-(defconst md-card--video-regexp
-  (concat "\\`https?://\\(?:\\(?:www\\.\\|m\\.\\)?youtube\\.com/"
-          "\\(?:watch\\?\\(?:[^#]*&\\)?v=\\|shorts/\\|live/\\)"
-          "\\|youtu\\.be/\\)\\([[:alnum:]_-]\\{6,20\\}\\)\\(?:[?&#].*\\)?\\'")
-  "Regexp matching the address of a video on YouTube.  Group 1 names it.")
 
 (defconst md-card--code-regexp
   (concat "\\`https://github\\.com/\\([[:alnum:]_.-]+\\)/\\([[:alnum:]_.-]+\\)"
@@ -463,7 +458,7 @@ the card and saves it in the file it is called with."
     (let ((id (match-string 1 url)))
       (cons (concat "x-" id)
             (lambda (file) (md-card--start-post file id)))))
-   ((string-match md-card--video-regexp url)
+   ((string-match md-link-youtube-regexp url)
     (let ((id (match-string 1 url)))
       (cons (concat "youtube-" id)
             (lambda (file) (md-card--start-video file id)))))

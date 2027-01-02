@@ -37,6 +37,16 @@
 (defconst md-link--code-schemes '("elisp" "shell")
   "Org link types that run code, which Markdown links never do.")
 
+(defconst md-link-youtube-regexp
+  (concat "\\`https?://\\(?:\\(?:www\\.\\|m\\.\\)?youtube\\.com/"
+          "\\(?:watch\\?\\(?:[^#]*&\\)?v=\\|shorts/\\|live/\\)"
+          "\\|youtu\\.be/\\)\\([[:alnum:]_-]\\{6,20\\}\\)\\(?:[?&#].*\\)?\\'")
+  "Regexp matching the address of a video on YouTube.  Group 1 names it.")
+
+(defvar md-link-open-functions nil
+  "Functions that may open a web address in place of the browser.
+Each is called with the address until one returns non-nil.")
+
 (defvar-local md-link-prepare-source-function nil
   "Function to expose source when visiting a source line number.")
 
@@ -319,7 +329,10 @@ from a definition the first reference."
      ((equal scheme "md-block")
       (require 'md-block)
       (md-block-open-link target))
-     ((member scheme '("http" "https" "ftp" "mailto")) (browse-url target))
+     ((member scheme '("http" "https"))
+      (or (run-hook-with-args-until-success 'md-link-open-functions target)
+          (browse-url target)))
+     ((member scheme '("ftp" "mailto")) (browse-url target))
      ((or (not scheme) (equal scheme "file") (file-name-absolute-p target)
           (and (string-match "\\`\\(.+\\):[0-9]+\\'" target)
                (file-exists-p (md-link--unhex (match-string 1 target)))))
