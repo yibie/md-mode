@@ -4,6 +4,10 @@
 
 ### Added
 
+- Show an image link to a post on X, a video on YouTube or lines of a file on
+  GitHub, such as `![](https://x.com/name/status/123)`, as a card. What it shows
+  is fetched once and kept in `assets/` in the workspace. Set `md-card-fetch` to
+  `nil` to fetch nothing.
 - Run the fenced code block at point with `C-c C-c` and keep its output below it.
   Org Babel runs the code, in the languages enabled there.
 - Show what `![[picture.png]]`, `![[note]]`, `![[note#Heading]]` and
