@@ -263,6 +263,7 @@ not load or require `markdown-mode'."
 (autoload 'md-notes-database "md-database" nil t)
 (autoload 'md-wiki-open "md-wiki")
 (autoload 'md-wiki-embedder "md-wiki")
+(autoload 'md-card-function "md-card")
 (autoload 'md-wiki-create "md-wiki" nil t)
 (autoload 'md-wiki-uncreated "md-wiki" nil t)
 (autoload 'md-wiki-mentions "md-wiki" nil t)
@@ -2864,6 +2865,14 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
                           (goto-char (point-min))
                           (search-forward "![[" nil t)))
                       (md-wiki-embedder buffer-file-name)))
+          (card (and (save-excursion
+                       (save-restriction
+                         (widen)
+                         (goto-char (point-min))
+                         (re-search-forward
+                          "^[ \t]*!\\[[^]\n]*\\](<?https?://[^)\n]*\\(?:x\\.com\\|twitter\\.com\\|youtu\\|github\\.com\\)"
+                          nil t)))
+                     (md-card-function buffer-file-name)))
           views
           (buffer-undo-list t)
           (inhibit-read-only t)
@@ -2894,7 +2903,8 @@ When FORCE is non-nil, relayout even when the character width is unchanged."
                        (string-search "md-view" source))
               (setq views (md-view-prepare-render origin)))
             (let ((md-render-wiki-links (or origin t))
-                  (md-render-embed-function embed))
+                  (md-render-embed-function embed)
+                  (md-render-card-function card))
               (md-render-replace-markup :force t :defer-tables t))
             (md-mode--attach-table-widgets))))
       (md-mode--keep-source source)
