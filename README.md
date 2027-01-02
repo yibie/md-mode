@@ -549,6 +549,24 @@ the text alone is asked of `publish.x.com`; such a card is shown but not saved.
 A video is asked of `www.youtube.com` and a file of `raw.githubusercontent.com`.
 Files in private repositories cannot be fetched.
 
+## Play videos and note their times
+
+With [mpv](https://mpv.io) and yt-dlp installed, `RET` or a click on a link to
+a YouTube video, or on its card, plays the video in mpv instead of opening the
+browser. The first video takes a few seconds to appear. Without mpv, or with
+`md-video-command` set to `nil`, the link opens in the browser.
+
+| Command | Does |
+|---|---|
+| `M-x md-video-insert-time` | Insert a link to the moment being shown, such as `[12:34](https://youtu.be/ID?t=754)` |
+| `M-x md-video-pause` | Pause the video, or let it go on |
+
+Following such a link plays the video from that moment; if the video is
+already playing, the player only moves there. The links are ordinary YouTube
+addresses, so they work in a browser and in Obsidian as well. Neither command
+has a key; bind the ones you use. Moving the player and asking it for the time
+need Unix sockets, so on Windows a link only starts the video.
+
 ## Run code blocks
 
 Put point in a fenced code block and press `C-c C-c`, in either view. md-mode
