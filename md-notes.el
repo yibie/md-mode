@@ -27,6 +27,8 @@
     ("Note     New note" . md-notes-new)
     ("Note     Today's daily note" . md-daily-today)
     ("Note     Daily note of a day" . md-daily-goto)
+    ("Note     Recent daily notes" . md-daily-view)
+    ("Insert   Link to a day" . md-daily-insert-link)
     ("Note     Search text" . md-notes-search)
     ("Note     Incoming and outgoing links" . md-notes-references)
     ("Note     Properties" . md-property-panel)

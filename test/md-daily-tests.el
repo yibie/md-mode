@@ -17,9 +17,7 @@
   (declare (indent 0) (debug t))
   `(let* ((md-block-directory
            (file-name-as-directory (make-temp-file "md-daily-" t)))
-          (md-daily-style 'file)
           (md-daily-directory "daily")
-          (md-daily-file "daily.md")
           (md-daily-date-format "%Y-%m-%d")
           (md-daily-template nil))
      (unwind-protect
@@ -89,41 +87,76 @@
     (should (equal (buffer-string) "nine\n"))
     (should-error (md-daily-next) :type 'user-error)))
 
-(ert-deftest md-daily-keeps-days-as-headings ()
+(ert-deftest md-daily-inserts-a-link-that-starts-the-note ()
   (md-daily-tests--with-workspace
-    (md-daily-tests--write
-     "daily.md"
-     "# daily\n\n## 2031-03-07\n\nseven\n\n```\n## 2031-03-05\n```\n\n## 2031-03-01\n\none\n")
-    (let ((md-daily-style 'heading))
-      (md-daily-today (md-daily-tests--day 7))
-      (should-not (buffer-modified-p))
-      (should (looking-at "\nseven"))
-      (md-daily-today (md-daily-tests--day 5))
-      (should (equal (buffer-string)
-                     (concat "# daily\n\n## 2031-03-07\n\nseven\n\n"
-                             "```\n## 2031-03-05\n```\n\n"
-                             "## 2031-03-05\n\n\n\n"
-                             "## 2031-03-01\n\none\n")))
-      (md-daily-previous)
-      (should (looking-at "\none"))
-      (md-daily-next)
-      (md-daily-next)
-      (should (looking-at "\nseven"))
-      (md-daily-today (md-daily-tests--day 9))
-      (should (string-prefix-p "# daily\n\n## 2031-03-09\n\n\n\n## 2031-03-07\n"
-                               (buffer-string))))))
+    (md-daily-tests--write "start.md" "# Start\n\n")
+    (find-file (expand-file-name "start.md" md-block-directory))
+    (goto-char (point-max))
+    (md-daily-insert-link (md-daily-tests--day 5))
+    (should (string-suffix-p "[[2031-03-05]]" (buffer-string)))
+    (should-not (file-exists-p (expand-file-name "daily" md-block-directory)))
+    (should (md-daily-open-name "2031-03-05"))
+    (should (equal (file-name-base buffer-file-name) "2031-03-05"))
+    (should (equal (buffer-string) "# 2031-03-05\n\n"))
+    (should-not (md-daily-open-name "Some concept"))
+    (should (memq #'md-daily-open-name md-wiki-create-functions))))
 
-(ert-deftest md-daily-starts-the-file-of-headings ()
+(ert-deftest md-daily-view-shows-recent-days ()
   (md-daily-tests--with-workspace
-    (let ((md-daily-style 'heading))
-      (md-daily-today (md-daily-tests--day 5))
-      (should (equal (buffer-string) "# daily\n\n## 2031-03-05\n\n"))
-      (should-not (file-exists-p buffer-file-name)))))
+    (md-daily-tests--write "daily/2031-03-01.md" "# 2031-03-01\n\nfirst day\n")
+    (md-daily-tests--write "daily/2031-03-02.md"
+                           "---\ntags: [a]\n---\n\nsecond *day*\n")
+    (md-daily-tests--write "daily/2031-03-03.md" "# 2031-03-03\n\nsaved\n")
+    (md-daily-tests--write "daily/notes.md" "not a day\n")
+    (find-file (expand-file-name "daily/2031-03-03.md" md-block-directory))
+    (erase-buffer)
+    (insert "# 2031-03-03\n\nunsaved text\n")
+    (let ((md-daily-view-days 2))
+      (unwind-protect
+          (progn
+            (md-daily-view)
+            (should (derived-mode-p 'md-daily-view-mode))
+            (should buffer-read-only)
+            (let ((text (buffer-substring-no-properties (point-min)
+                                                        (point-max))))
+              (should (string-match-p "unsaved text" text))
+              (should-not (string-match-p "saved\n\\'" text))
+              (should (string-match-p "2031-03-02" text))
+              (should (string-match-p "second day" text))
+              (should-not (string-match-p "tags" text))
+              (should-not (string-match-p "first day\\|not a day" text))
+              (should (string-match-p "Earlier days" text))
+              (should (< (string-search "unsaved text" text)
+                         (string-search "second day" text))))
+            (md-daily-view-next)
+            (should (equal (file-name-base (md-daily--view-file))
+                           "2031-03-02"))
+            (md-daily-view-more)
+            (should (equal (file-name-base (md-daily--view-file))
+                           "2031-03-02"))
+            (let ((text (buffer-substring-no-properties (point-min)
+                                                        (point-max))))
+              (should (string-match-p "first day" text))
+              (should-not (string-match-p "Earlier days" text)))
+            (md-daily-view-visit)
+            (should (equal (file-name-base buffer-file-name) "2031-03-02")))
+        (when (get-buffer "*md-daily*") (kill-buffer "*md-daily*"))))))
+
+(ert-deftest md-daily-view-says-when-there-are-no-days ()
+  (md-daily-tests--with-workspace
+    (unwind-protect
+        (progn
+          (md-daily-view)
+          (should (string-match-p "No daily notes yet" (buffer-string))))
+      (when (get-buffer "*md-daily*") (kill-buffer "*md-daily*")))))
 
 (ert-deftest md-daily-refuses-unusable-options ()
   (md-daily-tests--with-workspace
     (let ((md-daily-date-format "%Y-%m"))
       (should-error (md-daily-previous) :type 'user-error))
+    (let ((md-daily-date-format "%Y/%m/%d"))
+      (should-error (md-daily-insert-link (md-daily-tests--day 5))
+                    :type 'user-error))
     (let ((md-daily-directory "/tmp"))
       (should-error (md-daily-today (md-daily-tests--day 5))
                     :type 'user-error)))

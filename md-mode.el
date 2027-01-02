@@ -249,6 +249,10 @@ not load or require `markdown-mode'."
 (autoload 'md-daily-goto "md-daily" nil t)
 (autoload 'md-daily-previous "md-daily" nil t)
 (autoload 'md-daily-next "md-daily" nil t)
+(autoload 'md-daily-view "md-daily" nil t)
+(autoload 'md-daily-insert-link "md-daily" nil t)
+(autoload 'md-daily-open-name "md-daily")
+(add-hook 'md-wiki-create-functions #'md-daily-open-name)
 (autoload 'md-notes-search "md-notes" nil t)
 (autoload 'md-notes-references "md-notes" nil t)
 (autoload 'md-block-edit-embed "md-embed-edit" nil t)
@@ -324,6 +328,7 @@ not load or require `markdown-mode'."
   "." #'md-daily-today
   "<" #'md-daily-previous
   ">" #'md-daily-next
+  "y" #'md-daily-view
   "/" #'md-notes-search
   "a" #'md-notes-references
   "p" #'md-property-panel
