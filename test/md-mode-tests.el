@@ -1107,7 +1107,8 @@
       (md-mode--truncate-tables-in-region (point-min) (point-max))
       (should-not truncate-lines)
       (should word-wrap)
-      (should (equal (get-text-property (point-min) 'wrap-prefix) "  "))
+      (should (equal (get-text-property (point-min) 'wrap-prefix)
+                     '(space :align-to (3 . width))))
       (visual-line-mode -1)
       (should truncate-lines)
       (should-not (get-text-property (point-min) 'wrap-prefix)))))
@@ -1132,9 +1133,11 @@
         (should (eq (get-text-property 0 'face prefix)
                     'md-render-header-2)))
       (forward-line 1)
-      (should (equal (get-text-property (point) 'wrap-prefix) "  "))
+      (should (equal (get-text-property (point) 'wrap-prefix)
+                     '(space :align-to (3 . width))))
       (forward-line 1)
-      (should (equal (get-text-property (point) 'wrap-prefix) "    ")))))
+      (should (equal (get-text-property (point) 'wrap-prefix)
+                     '(space :align-to (4.5 . width)))))))
 
 (ert-deftest md-mode-creates-standard-table ()
   (with-temp-buffer
