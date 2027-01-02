@@ -118,8 +118,9 @@ Lisp, SQL or template expressions from these declarations.
 - `multi` and `nodes` use semicolon-separated values, in order, with no
   empty or duplicate entries. `node` holds one Markdown link. A target
   constraint includes descendants of the named type. Use a real note or a
-  block that already has a unique persistent ID. To make a block a target,
-  run **Add block ID** in `embark-act` there. Browsing never assigns IDs.
+  block that already has a unique persistent ID. With no target constraint
+  the choices are notes and headings; a prefix argument offers every block
+  that has an ID. Browsing never assigns IDs.
   Links use relative Markdown paths or `md-block:` URLs. The `r` view
   derives reverse links from declared relations, not a second editable
   field. Moving a file can break relative links. External renames are

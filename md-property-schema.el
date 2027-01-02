@@ -179,9 +179,11 @@ A wiki link leads wherever STORE resolves its name."
   (when-let* ((key (md-store-value-target store file item)))
     (gethash key targets)))
 
-(defun md-property-targets (store object spec)
+(defun md-property-targets (store object spec &optional all keep)
   "Return unique label/link pairs for OBJECT's typed SPEC in STORE.
-Unmarked blocks require explicit ID creation with `md-block-add-id' first."
+When SPEC names no type of target, offer notes and headings only, since
+every paragraph and list item may have an ID.  With ALL, offer those
+too.  Always offer the targets of the links in the list KEEP."
   (let* ((schemas (md-property-schemas store))
          (directory (file-name-directory (plist-get object :file)))
          (targets (md-property--destinations (md-store-objects store)))
@@ -193,24 +195,31 @@ Unmarked blocks require explicit ID creation with `md-block-add-id' first."
                 (relative (file-relative-name file directory))
                 (name (replace-regexp-in-string "[][;\\\\]" " " (plist-get row :label)))
                 (url (if-let* ((id (plist-get row :id))) (concat "md-block:" id)
-                       (mapconcat #'url-hexify-string (split-string relative "/") "/"))))
-           (unless (string-search ";" relative)
+                       (mapconcat #'url-hexify-string (split-string relative "/") "/")))
+                (link (format "[%s](%s)" name url)))
+           (unless (or (string-search ";" relative)
+                       (not (or all (plist-get spec :target)
+                                (memq (plist-get row :kind) '(note heading))
+                                (member link keep))))
              (push (cons (format "%s  ·  %s  [%d]" name relative (plist-get row :position))
-                         (format "[%s](%s)" name url))
+                         link)
                    choices)))))
      targets)
     (sort choices (lambda (a b) (string< (car a) (car b))))))
 
 (defun md-property-read-target (store object spec old)
-  "Select typed links from STORE for OBJECT, respecting SPEC and OLD."
-  (let* ((choices (md-property-targets store object spec))
+  "Select typed links from STORE for OBJECT, respecting SPEC and OLD.
+With a prefix argument, offer every block that has an ID, not only
+notes and headings, when SPEC names no type of target."
+  (let* ((choices (md-property-targets store object spec current-prefix-arg
+                                       (md-property-values old)))
          (multiple (eq (plist-get spec :kind) 'nodes))
          (crm-separator " *; *")
          (defaults (delq nil (mapcar (lambda (s) (car (rassoc s choices)))
                                      (md-property-values old)))))
     (unless choices
       (user-error (substitute-command-keys
-                   "No matching note or marked block; use \\[md-block-add-id] to mark a target")))
+                   "No matching note or heading; \\[universal-argument] offers every block that has an ID")))
     (let* ((selection (if multiple
                           (completing-read-multiple
                            "Targets (; separated): " choices nil t

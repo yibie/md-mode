@@ -283,6 +283,27 @@
                                        (should (string-search "作者:: 新作者" (md-block--source)))))
                                  (when (buffer-live-p panel) (kill-buffer panel)))))))
 
+(ert-deftest md-property-untyped-targets-are-notes-and-headings ()
+  (md-property-tests--each
+   (list (cons "a.md" "# A\n")
+         (cons "b.md" (concat "# Head <!-- md-block:mb-" (make-string 32 ?1) " -->\n\n"
+                              "Para <!-- md-block:mb-" (make-string 32 ?2) " -->\n\n"
+                              "- Item <!-- md-block:mb-" (make-string 32 ?3) " -->\n")))
+   (let* ((store (md-store-sync))
+          (note (seq-find (lambda (r) (string-suffix-p "a.md" (plist-get r :file)))
+                          (md-store-objects store)))
+          (spec '(:kind node))
+          (para (concat "[Para](md-block:mb-" (make-string 32 ?2) ")"))
+          (links (lambda (&rest args)
+                   (mapcar #'cdr (apply #'md-property-targets store note spec args)))))
+     ;; With an ID on every block, paragraphs and items would bury the rest.
+     (should (= 3 (length (funcall links))))
+     (should-not (member para (funcall links)))
+     (should (member para (funcall links t)))
+     (should (= 5 (length (funcall links t))))
+     ;; A target that the property already has stays a choice.
+     (should (member para (funcall links nil (list para)))))))
+
 (ert-deftest md-property-relations-scope-subtypes-and-reverse ()
   (md-property-tests--each
    (list (cons "a.md" "---\ntype: Book\n---\n# A\n")
