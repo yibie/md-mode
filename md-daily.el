@@ -235,7 +235,9 @@ Nil means FORMAT holds letters that are not a known token."
          (new (not (or (file-exists-p file) (get-file-buffer file))))
          (text (and new (or (md-daily--template (file-name-base file) time)
                             (concat "# " (file-name-base file) "\n\n")))))
-    (find-file file)
+    ;; Saving makes a missing folder, so do not show the advice to make it.
+    (let ((inhibit-message (or inhibit-message new)))
+      (find-file file))
     (when (and new (zerop (buffer-size)))
       ;; A file in a folder that does not exist yet opens read-only.
       (setq buffer-read-only nil)
