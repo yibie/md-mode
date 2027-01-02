@@ -89,6 +89,19 @@ This is wiki links, highlights, comments and footnotes.  A string names
 the source file while the buffer itself visits none.  Other text rendered
 by this library may use these characters literally.")
 
+(defvar md-render-card-function nil
+  "Function that says what card an address shows, or nil.
+It is called with the address of an image link that is alone on its
+line, and returns one of:
+
+  a plist     the card, with :author, :text and :caption strings and,
+              optionally, a :title and a :handle string, a list of
+              :images files, and the :language of a text that is code
+  a function  the card is not known yet; the function is called with a
+              marker at the link, and `md-render-show-card' shows the
+              card there later
+  nil         the address shows no card")
+
 (defvar md-render-embed-function nil
   "Function that says what an embed such as \"![[name]]\" shows, or nil.
 It is called with the text between the brackets and returns one of:

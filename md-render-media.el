@@ -35,6 +35,7 @@
 (require 'cl-lib)
 (require 'color)
 (require 'md-link)
+(require 'md-render-block)
 (require 'md-render-core)
 (require 'md-render-inline)
 (require 'md-syntax)
@@ -241,7 +242,9 @@ unresolvable images stay literal."
    #'md-link-search-loosely 0 avoid-ranges
    (lambda ()
      (if (< (match-beginning 1) (match-end 1))
-         (md-render--style-image-link image-cache-directory)
+         ;; The text of a card is not Markdown.
+         (unless (get-text-property (match-beginning 0) 'md-render-frozen)
+           (md-render--style-image-link image-cache-directory))
        ;; What looks like a link label may hold the start of an image.
        (cons 'resume (1+ (match-beginning 0)))))))
 
@@ -279,6 +282,122 @@ unresolvable images stay literal."
          `(keymap ,(md-render--link-map url) mouse-face highlight
                   md-render-url ,url))
         new-end)))))
+
+;;;; Cards
+
+(defun md-render--card-string (card url)
+  "Return the text that shows CARD for the post at URL.
+CARD is a plist, see `md-render-card-function'."
+  (let* ((rule (concat (propertize "│" 'face 'md-render-blockquote-bar) "  "))
+         (handle (plist-get card :handle))
+         (title (plist-get card :title))
+         (text (plist-get card :text))
+         (lines
+          (append
+           ;; A title stands above the name of who made the thing.
+           (and title (list (propertize title 'face 'md-render-bold)))
+           (list (concat (propertize (plist-get card :author)
+                                     'face (if title 'shadow 'md-render-bold))
+                         (and handle
+                              (propertize (concat "  @" handle)
+                                          'face 'shadow))))
+           (unless (string-empty-p (string-trim text))
+             (split-string
+              (if-let* ((language (plist-get card :language)))
+                  ;; Any major mode may be asked to highlight the text.
+                  (condition-case nil
+                      (md-render--highlight-code text language)
+                    (error text))
+                (string-trim text))
+              "\n"))
+           (cl-loop for file in (plist-get card :images)
+                    when (md-render--displayable-image-p file)
+                    collect (propertize " " 'display
+                                        (md-render--file-image file)))
+           (list (propertize (concat "↗  " (plist-get card :caption))
+                             'face 'shadow))))
+         (string (mapconcat (lambda (line) (concat rule line)) lines "\n")))
+    (add-text-properties
+     0 (length string)
+     `(md-render-frozen t md-render-url ,url
+                        keymap ,(md-render--link-map url)
+                        rear-nonsticky (md-render-frozen md-render-url keymap))
+     string)
+    string))
+
+(defun md-render--style-cards (avoid-ranges)
+  "Show image links outside AVOID-RANGES as the cards they stand for.
+Ask `md-render-card-function' about a link that is alone on its line.
+A card that is not known yet stays a link until it arrives."
+  (when md-render-card-function
+    (md-render--rewrite-matches
+     #'md-link-search-loosely 0 avoid-ranges
+     (lambda ()
+       (let* ((start (match-beginning 0))
+              (end (match-end 0))
+              (url (md-link-match-target))
+              (image (< (match-beginning 1) (match-end 1)))
+              ;; A card that cannot be made leaves the link, and the
+              ;; rest of the note is rendered all the same.
+              (shown (and image
+                          (string-match-p "\\`https?://" url)
+                          (not (get-text-property start 'md-render-frozen))
+                          (looking-at-p "[ \t]*$")
+                          (save-excursion
+                            (goto-char start)
+                            (skip-chars-backward " \t")
+                            (bolp))
+                          (save-match-data
+                            (condition-case nil
+                                (funcall md-render-card-function url)
+                              (error nil)))))
+              (shown (if (or (null shown) (functionp shown))
+                         shown
+                       (condition-case nil
+                           (md-render--card-string shown url)
+                         (error nil)))))
+         (cond
+          ((not image) (cons 'resume (1+ start)))
+          ((functionp shown)
+           (let ((new-end (md-render--replace-markup start end url)))
+             (add-face-text-property start new-end 'md-render-link)
+             (add-text-properties
+              start new-end
+              `(md-render-frozen t md-render-url ,url
+                                 md-render-card-pending ,url
+                                 keymap ,(md-render--link-map url)
+                                 mouse-face highlight
+                                 rear-nonsticky t))
+             (funcall shown (copy-marker start))
+             new-end))
+          (shown (md-render--replace-markup start end shown))))))))
+
+(defun md-render-show-card (marker url card)
+  "Show CARD in place of the link to URL that waits at MARKER.
+Do nothing if the link is no longer there, as after a return to the
+source.  MARKER is released."
+  (when-let* ((buffer (marker-buffer marker))
+              ((buffer-live-p buffer)))
+    (with-current-buffer buffer
+      (save-restriction
+        (widen)
+        (let ((start (marker-position marker)))
+          (when (and (< start (point-max))
+                     (equal (get-text-property start 'md-render-card-pending)
+                            url))
+            (let ((end (next-single-property-change
+                        start 'md-render-card-pending nil (point-max)))
+                  (source (get-text-property start 'md-render-source))
+                  (inhibit-read-only t)
+                  (buffer-undo-list t))
+              (with-silent-modifications
+                (save-excursion
+                  (goto-char start)
+                  (delete-region start end)
+                  (insert (propertize (md-render--card-string card url)
+                                      'md-render-source source))))
+              (force-window-update buffer)))))))
+  (set-marker marker nil))
 
 (defun md-render--style-embeds (avoid-ranges render-images)
   "Show what the wiki embeds outside AVOID-RANGES stand for.
