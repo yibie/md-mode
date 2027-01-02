@@ -196,6 +196,15 @@ the source view is restored.
 | M-Left / M-Right | Outdent / indent a list item             |
 | M-Up / M-Down    | Move a list item                         |
 
+Rendered view shows a bullet for `-`, `*` and `+`, one for each nesting depth,
+and starts the text of bulleted and numbered items at one column, so `9.` and
+`10.` line up in a proportional font too. Set `md-render-list-bullets` to other bullets, or
+to `nil` to see the markers as written. `md-render-list-marker-width`
+sets the distance from a marker to its text; a list that counts past 9 gets
+more. The `md-render-list-marker` face
+colors bullets and numbers. List items inside block quotes and callouts are
+shown as written.
+
 ### Code blocks
 
 | Key     | Action                                          |

@@ -122,6 +122,11 @@ It is called with the text between the brackets and returns one of:
   "Face for the bar along the left edge of a block quote."
   :group 'md-render)
 
+(defface md-render-list-marker
+  '((t :inherit shadow))
+  "Face for the bullet or number that opens a list item."
+  :group 'md-render)
+
 (defface md-render-callout
   '((t :inherit org-block :foreground unspecified :extend t))
   "Face for the panel of a GitHub callout.
@@ -259,6 +264,20 @@ its \"-mode\" suffix."
 (defcustom md-render-source-block-copy-symbol "⎘"
   "Symbol after the language label that copies a source block."
   :type 'string
+  :group 'md-render)
+
+(defcustom md-render-list-bullets '("•" "◦" "▪")
+  "Bullets shown for unordered list items, one for each nesting depth.
+Deeper lists start again from the first bullet.  A bullet the display
+cannot show, or nil for the whole list, leaves the marker as written."
+  :type '(choice (const :tag "As written" nil) (repeat string))
+  :group 'md-render)
+
+(defcustom md-render-list-marker-width 3
+  "Width of the slot for a list marker, in character widths.
+Bullets and one-digit numbers share it, so their text starts at one
+column.  A list with longer numbers gets a wider slot."
+  :type 'number
   :group 'md-render)
 
 (defcustom md-render-callout-tint 0.15

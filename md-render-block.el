@@ -468,10 +468,6 @@ body is fontified in its mode when HIGHLIGHT is non-nil."
 
 ;;;; Continuation layout
 
-(defconst md-render--list-marker-regexp
-  "[ \t]*\\(?:[-+*]\\|[0-9]+[.)]\\)[ \t]+"
-  "Regexp for the marker that opens a list item line.")
-
 (defun md-render--remove-owned-wrap-prefixes ()
   "Remove the wrap prefixes the continuation layout added."
   (dolist (run (md-render--property-runs 'md-render-wrap-prefix))
@@ -491,25 +487,94 @@ body is fontified in its mode when HIGHLIGHT is non-nil."
       (get-text-property pos 'line-prefix)
       (get-text-property pos 'wrap-prefix)))
 
+(defconst md-render--list-item-regexp
+  "\\([ \t]*\\)\\(?:\\([-+*]\\)\\|\\([0-9]+[.)]\\)\\)\\([ \t]+\\)"
+  "Regexp for the indentation, bullet or number, and gap of a list item.")
+
+(defconst md-render--spaced-break-regexp
+  "[ \t]*\\([-*_]\\)\\(?:[ \t]*\\1\\)\\{2,\\}[ \t]*$"
+  "Regexp for a thematic break, which may look like a list item.")
+
+(defun md-render--list-items (avoid-ranges)
+  "Return the list items outside AVOID-RANGES with their groups.
+An item is (START INDENT-END MARKER-END GAP-END BULLET GROUP), where
+BULLET is non-nil for an unordered item.  A group holds sibling items
+as (INDENT PARENT DEPTH SLOT KIND); SLOT is the widest marker slot
+among them, in character widths, and KIND is their bullet or delimiter."
+  (let (items stack)
+    (goto-char (point-min))
+    (while (< (point) (point-max))
+      (let ((start (point)))
+        (cond
+         ((= start (pos-eol)))
+         ((and (looking-at md-render--list-item-regexp)
+               (not (md-render--laid-out-line-p start))
+               (not (md-render-in-avoid-range-p start (1+ start) avoid-ranges))
+               (not (save-match-data
+                      (looking-at md-render--spaced-break-regexp))))
+          (let ((indent (current-indentation))
+                (kind (char-before (or (match-end 2) (match-end 3))))
+                ;; Digits are wider than the average character of a
+                ;; proportional font.
+                (slot (if (match-beginning 2)
+                          md-render-list-marker-width
+                        (max md-render-list-marker-width
+                             (* 1.5 (- (match-end 3) (match-beginning 3)))))))
+            (while (and stack (> (caar stack) indent))
+              (pop stack))
+            ;; A different bullet or delimiter starts another list.
+            (when (and stack (= (caar stack) indent)
+                       (/= (nth 4 (car stack)) kind))
+              (pop stack))
+            (unless (and stack (= (caar stack) indent))
+              (push (list indent (car stack) (length stack) 0 kind) stack))
+            (setf (nth 3 (car stack)) (max slot (nth 3 (car stack))))
+            (push (list start (match-end 1) (or (match-end 2) (match-end 3))
+                        (match-end 4) (and (match-beginning 2) t) (car stack))
+                  items)))
+         ((zerop (current-indentation)) (setq stack nil))))
+      (forward-line 1))
+    (nreverse items)))
+
+(defun md-render--list-column (group)
+  "Return the column where the markers of GROUP start."
+  (if-let* ((parent (nth 1 group)))
+      (+ (md-render--list-column parent) (nth 3 parent))
+    (car group)))
+
+(defun md-render--list-bullet (depth)
+  "Return the bullet for an unordered item at nesting DEPTH, or nil."
+  (when-let* ((bullets md-render-list-bullets)
+              (bullet (nth (% depth (length bullets)) bullets))
+              ((seq-every-p #'char-displayable-p bullet)))
+    (propertize bullet 'face 'md-render-list-marker)))
+
 (defun md-render--annotate-list-lines (avoid-ranges)
-  "Record the marker width of list lines outside AVOID-RANGES."
-  (goto-char (point-min))
-  (while (< (point) (point-max))
-    (let ((start (point)))
-      (unless (or (= start (pos-eol))
-                  (md-render--laid-out-line-p start)
-                  (get-text-property start 'md-render-line-context)
-                  (md-render-in-avoid-range-p start (1+ start) avoid-ranges)
-                  (not (looking-at md-render--list-marker-regexp)))
-        (put-text-property
-         start (1+ start) 'md-render-line-context
-         (list :kind 'list :width (string-width (match-string 0)))))
-      (forward-line 1))))
+  "Lay out the markers of list items outside AVOID-RANGES.
+Show bullets in place of the written ones, start the text of sibling
+items at one column, and record that column for wrapped lines."
+  (dolist (item (md-render--list-items avoid-ranges))
+    (pcase-let* ((`(,start ,indent-end ,marker-end ,gap-end ,bullet ,group)
+                  item)
+                 (column (md-render--list-column group))
+                 (text (+ column (nth 3 group))))
+      (when (< start indent-end)
+        (put-text-property start indent-end 'display
+                           `(space :align-to (,column . width))))
+      (if-let* ((glyph (and bullet
+                            (md-render--list-bullet (nth 2 group)))))
+          (put-text-property indent-end marker-end 'display glyph)
+        (put-text-property indent-end marker-end
+                           'face 'md-render-list-marker))
+      (put-text-property marker-end gap-end 'display
+                         `(space :align-to (,text . width)))
+      (put-text-property start (1+ start) 'md-render-line-context
+                         (list :kind 'list :column text)))))
 
 (defun md-render--continuation-prefix (context)
   "Return the wrap prefix for a line with CONTEXT, or nil."
   (pcase (plist-get context :kind)
-    ('list (make-string (plist-get context :width) ?\s))
+    ('list `(space :align-to (,(plist-get context :column) . width)))
     ('heading (propertize (make-string (plist-get context :level) ?\s)
                           'face (plist-get context :face)))))
 

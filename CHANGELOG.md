@@ -4,6 +4,8 @@
 
 ### Added
 
+- Show bullets for unordered list items in Rendered view and start the text
+  of bulleted and numbered items at one column. `md-render-list-bullets` chooses the bullets.
 - Show an image link to a post on X, a video on YouTube or lines of a file on
   GitHub, such as `![](https://x.com/name/status/123)`, as a card. What it shows
   is fetched once and kept in `assets/` in the workspace. Set `md-card-fetch` to
